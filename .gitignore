@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+output/
+.env
+credentials*.json
+# Only the two demo workbooks belong here
+*.xlsx
+!data/demo_genotypes.xlsx
+!data/clinpgx_annotations.xlsx
