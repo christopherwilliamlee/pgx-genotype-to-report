@@ -1,5 +1,6 @@
 """All genotypes here are synthetic."""
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -212,7 +213,7 @@ def test_references_are_numbered_in_the_order_they_appear():
     result = content({"rs4244285": ("A", "A"), "rs2231142": ("G", "G")})
     numbers = [r["n"] for r in result["references"]]
     assert numbers == list(range(1, len(numbers) + 1))
-    assert [r["kind"] for r in result["references"]][0] == "guideline"  # CPIC guidelines come first
+    assert next(r["kind"] for r in result["references"]) == "guideline"  # CPIC guidelines come first
     shown = [n for block in result["by_gene"] for i in block["findings"] for n in i["refs"]]
     assert shown == sorted(shown)
 
@@ -221,6 +222,33 @@ def test_every_annotation_in_the_workbook_has_a_text_for_each_genotype():
     for a in ANNOTATIONS:
         assert len(a.texts) == 3 and all(a.texts.values()), a.id
         assert a.level in ann.STRONG and a.url.startswith("https://")
+
+
+def test_the_report_does_not_depend_on_the_order_the_annotations_arrive_in():
+    """The workbook and the database hand over the same annotations in a different order.
+
+    References are numbered as they first appear, so without a fixed order the two sources would
+    produce different reports from the same data.
+    """
+    genotypes = {"rs4244285": ("A", "A"), "rs2231142": ("G", "G"), "rs3918290": ("C", "T")}
+    shuffled = ANNOTATIONS[:]
+    random.Random(0).shuffle(shuffled)
+    expected = report.to_html(report.build(sources.Participant("TEST", "Test", "exome", genotypes), CPIC, {}, CALLER, ANNOTATIONS), "clinician")
+    assert report.to_html(report.build(sources.Participant("TEST", "Test", "exome", genotypes), CPIC, {}, CALLER, shuffled),
+                          "clinician") == expected
+
+
+@pytest.mark.skipif("TEST_DATABASE_URL" not in os.environ, reason="set TEST_DATABASE_URL to run")
+def test_database_and_workbook_give_the_same_reports():
+    """What the README promises: the same code, the same output, whichever source it read."""
+    people = {p.code: p for p in sources.from_database(os.environ["TEST_DATABASE_URL"])}
+    annotations = ann.from_database(os.environ["TEST_DATABASE_URL"])
+    texts = report.load_texts()
+    for excel in sources.from_excel(WORKBOOK):
+        for version in report.VERSIONS:
+            from_excel = report.to_html(report.build(excel, CPIC, texts, CALLER, ANNOTATIONS), version)
+            from_db = report.to_html(report.build(people[excel.code], CPIC, texts, CALLER, annotations), version)
+            assert from_db == from_excel, f"{excel.code} {version}"
 
 
 @pytest.mark.skipif("TEST_DATABASE_URL" not in os.environ, reason="set TEST_DATABASE_URL to run")

@@ -1,0 +1,9 @@
+# Linter settings, so that `ruff check` means the same thing here and in CI.
+# 125 columns: what the code already uses, and enough for a CPIC table comprehension on one line.
+line-length = 125
+
+[lint]
+# E4/E7/E9 and F are ruff's defaults. Added: E402, because the scripts that insert the project
+# root into sys.path import after that on purpose and mark those lines `# noqa: E402`, which only
+# means something when the rule is on; I, to keep imports sorted; and a few bug-shaped checks.
+select = ["E4", "E7", "E9", "F", "E402", "I", "B", "SIM", "RUF", "UP"]

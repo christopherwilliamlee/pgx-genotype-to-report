@@ -46,7 +46,7 @@ def main() -> None:
             texts.append([a["id"], genotype, text])
 
     for sheet, widths in ((head, (14, 12, 14, 7, 34, 15, 12, 46, 11)), (texts, (14, 10, 160))):
-        for cell, width in zip(sheet[1], widths):
+        for cell, width in zip(sheet[1], widths, strict=True):
             cell.font = Font(bold=True)
             sheet.column_dimensions[cell.column_letter].width = width
         sheet.freeze_panes = "A2"

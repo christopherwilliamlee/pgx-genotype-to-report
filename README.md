@@ -1,5 +1,7 @@
 # Pharmacogenetics: from genotype to report
 
+[![tests](https://github.com/christopherwilliamlee/pgx-genotype-to-report/actions/workflows/tests.yml/badge.svg)](https://github.com/christopherwilliamlee/pgx-genotype-to-report/actions/workflows/tests.yml)
+
 Takes a participant's genotypes, calls the diplotype and phenotype of each pharmacogene from the
 [CPIC](https://cpicpgx.org) tables, finds the drug recommendations that apply, matches every variant
 to the clinical annotations published by [ClinPGx](https://www.clinpgx.org) (formerly PharmGKB), and
@@ -44,6 +46,7 @@ the workbook and run it again.
 | [Playwright](https://playwright.dev/python/) with Chromium | Opens the HTML in a browser with no window and prints it to PDF | PDFs only; `--html-only` skips it |
 | [PostgreSQL](https://www.postgresql.org) with [psycopg](https://www.psycopg.org) | Holds the same tables as the workbooks, and lets Python read them | `--database` only |
 | [pytest](https://docs.pytest.org) | Runs the tests in `tests/` | Checking changes |
+| [ruff](https://docs.astral.sh/ruff/) | Lints the code, configured in `ruff.toml` | Checking changes |
 
 The Python packages are in `requirements.txt`. PostgreSQL is a separate program, and the demo does
 not need it.
@@ -150,8 +153,12 @@ python make_reports.py --database postgresql://user@localhost/pgx_demo
 The two workbooks mirror the database tables one for one: `participants` and `genotypes` against
 `pgx.participants` and `pgx.genotypes`, `annotations` and `genotype_texts` against
 `clinpgx.annotations` and `clinpgx.genotype_texts`. Tests assert that both sources return the same
-participants and the same annotations, and the HTML generated from the workbooks and from PostgreSQL
-is identical. Names live in a separate schema (`pgx_restricted`), so an account that may read
+participants and the same annotations, and that the reports come out byte for byte identical
+whichever source they were built from; a job in `.github/workflows/tests.yml` runs them against a
+real PostgreSQL on every push. That identity is not free: references are numbered as they first
+appear in the report, so the annotations are sorted on the way in, with the key the SQL query uses.
+A test shuffles them to check that nothing downstream depends on the order they arrived in. Names
+live in a separate schema (`pgx_restricted`), so an account that may read
 genotypes but not names still produces reports, carrying only the participant code.
 
 ## Clinical annotations

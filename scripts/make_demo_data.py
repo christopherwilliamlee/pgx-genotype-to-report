@@ -65,7 +65,7 @@ def main() -> None:
         for row in genotypes(caller, assay, {**COMMON, **diplotypes}, no_data):
             sheet.append([code, *row])
     for s, widths in ((people, (12, 26, 10)), (sheet, (12, 16, 10, 10))):
-        for cell, width in zip(s[1], widths):
+        for cell, width in zip(s[1], widths, strict=True):
             cell.font = Font(bold=True)
             s.column_dimensions[cell.column_letter].width = width
         s.freeze_panes = "A2"
