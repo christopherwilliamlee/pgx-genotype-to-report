@@ -147,8 +147,11 @@ def build(participant: Participant, cpic: dict, texts: dict[str, dict], caller: 
         "cards": cards,
         "altered": [c for c in others if c.actionable and not c.indeterminate],
         "indeterminate": [c for c in others if c.indeterminate],
-        "unchanged": [c for c in others if not c.actionable and not c.indeterminate],
+        # Nothing found, but not everything was looked at: kept apart from the genes read in full
+        "partial": [c for c in others if c.partial],
+        "unchanged": [c for c in others if not c.actionable and not c.indeterminate and not c.partial],
         "not_assessed": [c for c in calls if c.status != "called"],
+        "phase_unknown": [c for c in calls if c.phase_alternatives],
         "limitations": [(c.gene, text) for c in calls if c.status == "called" for text in c.limitations],
         "variants": variant_rows(calls, reported),
         "all_variants": variant_rows(calls),

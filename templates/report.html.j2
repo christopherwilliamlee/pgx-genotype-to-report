@@ -89,8 +89,10 @@ tr { break-inside: avoid; }
 <p class="opening">{% if version == "patient" %}We found <strong>{{ cards|length }} result{{ "s" if cards|length > 1 }}</strong> that may change the dose or choice of some medicines. Show this page to your doctor before you start a new treatment.{% else %}<strong>{{ cards|length }} gene{{ "s" if cards|length > 1 }}</strong> with a phenotype that changes prescribing under CPIC guidelines.{% endif %}</p>
 {% elif altered %}
 <p class="opening">A change was found in {{ genes(altered) }}, with no specific recommendation in this report.</p>
-{% elif unchanged %}
+{% elif unchanged and not partial %}
 <p class="opening">In the variants this test reads, <strong>nothing was found</strong> that changes the dose or choice of medicines under CPIC guidelines.</p>
+{% elif unchanged or partial %}
+<p class="opening">Nothing was found that changes the dose or choice of medicines, but {{ partial|length }} gene{{ "s" if partial|length > 1 }} {{ "was" if partial|length == 1 else "were" }} <strong>only partly read</strong>, so a less common variant may have been missed. They are listed below.</p>
 {% else %}
 <p class="opening">The genes with clinical guidelines <strong>could not be assessed</strong> in this sample, so there are no alerts to show.</p>
 {% endif %}
@@ -103,7 +105,7 @@ tr { break-inside: avoid; }
   </div>
   <h2>{{ card.text.title if version == "patient" else card.call.gene ~ ": " ~ card.call.phenotype }}</h2>
   <div class="gene-line">Gene <em>{{ card.call.gene }}</em> · {{ card.call.phenotype }}{% if card.call.activity_score %} · activity score {{ card.call.activity_score }}{% endif %}</div>
-  <div class="gene-line">Your genotype: {{ card.call.diplotype }}{% if card.call.defining_variants %} — {% for o in card.call.defining_variants %}{{ o.rsid }} {{ o.genotype }} ({{ o.zygosity }}){{ ", " if not loop.last }}{% endfor %}{% endif %}</div>
+  <div class="gene-line">Your genotype: {{ card.call.diplotype_shown }}{% if card.call.defining_variants %} — {% for o in card.call.defining_variants %}{{ o.rsid }} {{ o.genotype }} ({{ o.zygosity }}){{ ", " if not loop.last }}{% endfor %}{% endif %}</div>
 {% if version == "patient" %}
   <div class="chips">{% for drug in card.drugs %}<span class="chip">{{ drug }}</span>{% endfor %}</div>
   <p>{{ card.text.explanation }}</p>
@@ -126,7 +128,9 @@ tr { break-inside: avoid; }
 <section class="card">
 {% if altered %}<p><strong>Also changed:</strong> {% for c in altered %}<em>{{ c.gene }}</em> ({{ c.phenotype }}){{ ", " if not loop.last }}{% endfor %}. No separate recommendation in this report.</p>{% endif %}
 {% if unchanged %}<p><strong>No change in the variants read:</strong> {{ genes(unchanged) }}.</p>{% endif %}
+{% if partial %}<p><strong>Only partly read:</strong> {{ genes(partial) }}. No altered variant was found at the positions that were read, but these genes have further variants that this test did not read, so a normal result cannot be confirmed{% if version == "clinician" %} (positions read and the alleles that could not be seen are in the table below){% endif %}.</p>{% endif %}
 {% if indeterminate %}<p><strong>Unclear result:</strong> {{ genes(indeterminate) }}. CPIC does not classify this combination.</p>{% endif %}
+{% if phase_unknown %}<p><strong>Written with two readings:</strong> {% for c in phase_unknown %}<em>{{ c.gene }}</em> {{ c.diplotype_shown }} — {{ c.phenotype|lower }} with the variants on the same copy of the chromosome, {% for dip, pheno in c.phase_alternatives %}{{ pheno|lower }} with one on each copy{{ ", " if not loop.last }}{% endfor %}{{ "; " if not loop.last }}{% endfor %}. The result reported is the first: it is what CPIC assumes, and the other arrangement is rare enough to be a remote possibility rather than an equal one. This test cannot tell them apart, and genotyping the parents is what settles it.</p>{% endif %}
 {% if not_assessed %}<p><strong>Not assessed:</strong> {{ genes(not_assessed) }}. This does <strong>not</strong> mean the result is normal.</p>{% endif %}
 <p><strong>What this test cannot see:</strong> it reads only some variants of each gene, so "no change" does not guarantee that the gene works normally.{% for gene, text in limitations %} <em>{{ gene }}</em>: {{ text }}.{% endfor %}</p>
 </section>
@@ -178,7 +182,7 @@ tr { break-inside: avoid; }
   <thead><tr><th>Gene</th><th>Diplotype</th><th>Phenotype</th><th>Positions read</th><th>Notes</th></tr></thead>
   <tbody>
 {% for c in calls %}
-  <tr><td><em>{{ c.gene }}</em></td><td>{{ c.diplotype or "–" }}</td><td>{{ c.phenotype or "not assessed" }}{% if c.activity_score %} (score {{ c.activity_score }}){% endif %}</td><td>{{ c.positions_read }}/{{ c.positions_total }}</td><td>{{ (c.variants[:6]|map("string")|list + c.notes)|join("; ") }}{% if c.unread_alleles %}{{ "; " if c.variants or c.notes }}altered-function alleles not read: {{ c.unread_alleles[:5]|join(", ") }}{% if c.unread_alleles|length > 5 %} and {{ c.unread_alleles|length - 5 }} more{% endif %}{% endif %}</td></tr>
+  <tr><td><em>{{ c.gene }}</em></td><td>{{ c.diplotype_shown or "–" }}</td><td>{{ c.phenotype or "not assessed" }}{% if c.activity_score %} (score {{ c.activity_score }}){% endif %}</td><td>{{ c.positions_read }}/{{ c.positions_total }}</td><td>{{ (c.variants[:6]|map("string")|list + c.notes)|join("; ") }}{% if c.unread_alleles %}{{ "; " if c.variants or c.notes }}altered-function alleles not read: {{ c.unread_alleles[:5]|join(", ") }}{% if c.unread_alleles|length > 5 %} and {{ c.unread_alleles|length - 5 }} more{% endif %}{% endif %}</td></tr>
 {% endfor %}
   </tbody>
 </table>

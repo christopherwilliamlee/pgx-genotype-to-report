@@ -57,7 +57,8 @@ def test_every_gene_appears_once_in_the_summary():
     for p in sources.from_excel(WORKBOOK):
         r = report.build(p, CPIC, {}, CALLER)
         shown = [c["call"].gene for c in r["cards"]] + [
-            c.gene for group in ("altered", "indeterminate", "unchanged", "not_assessed") for c in r[group]]
+            c.gene for group in ("altered", "indeterminate", "partial", "unchanged", "not_assessed")
+            for c in r[group]]
         assert sorted(shown) == sorted(c.gene for c in r["calls"])
 
 
@@ -90,6 +91,83 @@ def test_opposite_strand_genotypes_give_the_same_call():
 def test_no_genotypes_means_not_assessed_rather_than_normal():
     r = content({})
     assert not r["cards"] and not r["unchanged"] and len(r["not_assessed"]) == len(r["calls"])
+
+
+# ---------------------------------------------------------------- partial coverage
+# A gene read at a few of its CPIC positions carries almost no evidence that it works
+# normally, so "no change found" must not be said about it.
+
+def test_a_gene_read_at_one_position_is_not_reported_as_unchanged():
+    """TPMT at 1 of 38 positions leaves 32 altered-function alleles unseen."""
+    call = CALLER.call("TPMT", {"rs1142345": ("T", "T")})
+    assert call.diplotype == "*1/*1" and call.partial
+    r = content({"rs1142345": ("T", "T")})
+    assert "TPMT" not in [c.gene for c in r["unchanged"]]
+    assert "TPMT" in [c.gene for c in r["partial"]]
+
+
+def test_a_gene_whose_key_positions_were_all_read_is_reported_as_unchanged():
+    """ABCG2 has one position; once it is read, nothing about the gene is unseen."""
+    call = CALLER.call("ABCG2", {"rs2231142": ("G", "G")})
+    assert not call.partial and not call.unread_alleles
+    assert "ABCG2" in [c.gene for c in content({"rs2231142": ("G", "G")})["unchanged"]]
+
+
+def test_a_gene_with_no_key_position_read_is_not_assessed():
+    """rs750424422 defines no altered-function allele, so TPMT was not really tested."""
+    call = CALLER.call("TPMT", {"rs750424422": ("C", "C")})
+    assert call.status == "not_called" and not call.diplotype
+    assert "TPMT" in [c.gene for c in content({"rs750424422": ("C", "C")})["not_assessed"]]
+
+
+def test_both_reports_name_the_genes_that_were_only_partly_read():
+    r = content({"rs1142345": ("T", "T")})
+    for version in report.VERSIONS:
+        html = report.to_html(r, version)
+        assert "only partly read" in html.lower()
+
+
+def test_the_patient_report_does_not_claim_nothing_was_found_when_coverage_is_partial():
+    html = report.to_html(content({"rs1142345": ("T", "T")}), "patient")
+    assert "<strong>nothing was found</strong>" not in html
+
+
+# ---------------------------------------------------------------- unknown phase
+# Two variants of the same gene, each heterozygous, may sit on one chromosome or on
+# both, and the two readings can have different phenotypes.
+
+def test_a_possible_diplotype_with_a_different_phenotype_is_reported():
+    """TPMT *1/*3A and *3B/*3C explain the same genotypes: intermediate or poor.
+
+    CPIC assumes the variants are on one chromosome, so *1/*3A stays the called diplotype and the
+    phenotype the recommendation is looked up with; the rarer reading is written alongside it.
+    """
+    call = CALLER.call("TPMT", {"rs1800460": ("C", "T"), "rs1142345": ("T", "C")})
+    assert call.diplotype == "*1/*3A" and call.phenotype == "Intermediate Metabolizer"
+    assert call.phase_alternatives == [("*3B/*3C", "Poor Metabolizer")]
+    assert call.diplotype_shown == "*1/*3A OR *3B/*3C"
+    assert any("genotyping the parents" in note for note in call.notes)
+
+
+def test_a_call_with_known_phase_is_written_without_an_alternative():
+    call = CALLER.call("CYP2C19", {"rs4244285": ("A", "A")})
+    assert call.diplotype_shown == call.diplotype == "*2/*2"
+
+
+def test_a_single_heterozygous_variant_has_no_phase_alternative():
+    assert not CALLER.call("TPMT", {"rs1142345": ("T", "C")}).phase_alternatives
+
+
+def test_both_reports_write_the_two_readings_without_making_them_equals():
+    r = content({"rs1800460": ("C", "T"), "rs1142345": ("T", "C")})
+    for version in report.VERSIONS:
+        html = report.to_html(r, version)
+        assert "*1/*3A OR *3B/*3C" in html          # the convention, not two separate results
+        assert "poor metabolizer" in html.lower()   # the rarer reading is still named
+        assert "genotyping the parents" in html     # and how to settle it
+        # The rarer reading is never introduced on its own: the first time it appears in the
+        # document, it is inside the pair, after the diplotype CPIC assumes.
+        assert html.index("*3B/*3C") == html.index("*1/*3A OR *3B/*3C") + len("*1/*3A OR ")
 
 
 def test_conflicting_genotypes_are_rejected():
