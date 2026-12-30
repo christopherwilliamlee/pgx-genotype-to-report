@@ -26,8 +26,15 @@ jobs:
       - run: python make_reports.py --html-only --output reports
       - name: twelve reports, each one marked as a demonstration
         run: |
-          test "$(ls reports/*.html | wc -l)" -eq 12
-          grep -L "Not for clinical use" reports/*.html && exit 1 || true
+          count=$(ls reports/*.html | wc -l)
+          echo "HTML reports written: $count"
+          test "$count" -eq 12
+          # One file at a time, with grep -q: `grep -L` exits 0 when every file
+          # matches and lists nothing, so `grep -L ... && exit 1` would fail the
+          # build precisely when all the reports are correctly marked.
+          for f in reports/*.html; do
+            grep -q "Not for clinical use" "$f" || { echo "notice missing: $f"; exit 1; }
+          done
 
   database:
     name: postgresql
