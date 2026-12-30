@@ -1,5 +1,7 @@
 # Pharmacogenetics: from genotype to report
 
+[![tests](https://github.com/christopherwilliamlee/pgx-genotype-to-report/actions/workflows/tests.yml/badge.svg)](https://github.com/christopherwilliamlee/pgx-genotype-to-report/actions/workflows/tests.yml)
+
 Takes a participant's genotypes, calls the diplotype and phenotype of each pharmacogene from the
 [CPIC](https://cpicpgx.org) tables, finds the drug recommendations that apply, matches every variant
 to the clinical annotations published by [ClinPGx](https://www.clinpgx.org) (formerly PharmGKB), and
@@ -44,6 +46,7 @@ the workbook and run it again.
 | [Playwright](https://playwright.dev/python/) with Chromium | Opens the HTML in a browser with no window and prints it to PDF | PDFs only; `--html-only` skips it |
 | [PostgreSQL](https://www.postgresql.org) with [psycopg](https://www.psycopg.org) | Holds the same tables as the workbooks, and lets Python read them | `--database` only |
 | [pytest](https://docs.pytest.org) | Runs the tests in `tests/` | Checking changes |
+| [ruff](https://docs.astral.sh/ruff/) | Lints the code, configured in `ruff.toml` | Checking changes |
 
 The Python packages are in `requirements.txt`. PostgreSQL is a separate program, and the demo does
 not need it.
@@ -106,7 +109,7 @@ language and `DEMO-02_clinician` with the technical detail.
 | Section | Participant | Clinician |
 |---|---|---|
 | Cards: genes whose result changes a prescription, and the drugs affected | With an explanation and what to do | With the CPIC recommendation for each drug |
-| Summary: genes with no change, with an unclear result, and not assessed | Yes | Yes |
+| Summary: genes with no change, only partly read, with an unclear result, and not assessed | Yes | Yes |
 | Gene by gene: each variant, its genotype, and the ClinPGx text for it | Yes | Yes |
 | Variants: genotype, and whether it is in one copy or two | Genes behind a result or with an unclear one | All variants found |
 | All genes: diplotype, phenotype, positions read out of the total | No | Yes |
@@ -129,6 +132,10 @@ Running `python make_reports.py` on the workbooks as they are gives:
 - **Why 57 findings and not 65.** Annotations that differ only in the drug name are merged into one.
 - **Why DEMO-05 has fewer.** It was built with no genotypes for *TPMT*, *NUDT15* and *UGT1A1*, to show
   that a gene that was not read is reported as not assessed, never as normal.
+- **DEMO-04's TPMT is reported with two readings.** It is heterozygous at both positions that define
+  *\*3A*, so the report writes `*1/*3A OR *3B/*3C`: an intermediate metabolizer with the variants on
+  one chromosome, which is what CPIC assumes and what the recommendation follows, or a poor
+  metabolizer with one on each. Genotyping the parents is what settles it.
 - **Never assessed here:** *CYP2D6*, *G6PD*, *HLA-A*, *HLA-B* and *MT-RNR1*, in any participant.
 
 ## Where the data comes from
@@ -146,8 +153,12 @@ python make_reports.py --database postgresql://user@localhost/pgx_demo
 The two workbooks mirror the database tables one for one: `participants` and `genotypes` against
 `pgx.participants` and `pgx.genotypes`, `annotations` and `genotype_texts` against
 `clinpgx.annotations` and `clinpgx.genotype_texts`. Tests assert that both sources return the same
-participants and the same annotations, and the HTML generated from the workbooks and from PostgreSQL
-is identical. Names live in a separate schema (`pgx_restricted`), so an account that may read
+participants and the same annotations, and that the reports come out byte for byte identical
+whichever source they were built from; a job in `.github/workflows/tests.yml` runs them against a
+real PostgreSQL on every push. That identity is not free: references are numbered as they first
+appear in the report, so the annotations are sorted on the way in, with the key the SQL query uses.
+A test shuffles them to check that nothing downstream depends on the order they arrived in. Names
+live in a separate schema (`pgx_restricted`), so an account that may read
 genotypes but not names still produces reports, carrying only the participant code.
 
 ## Clinical annotations
@@ -172,11 +183,35 @@ section rather than dropped.
 CPIC defines each allele by its bases at a set of positions. Genotypes from an exome or a genome
 are unphased, so the caller tests every pair of alleles and keeps those that explain both observed
 bases at every comparable position. Among them it prefers the pair with the fewest non-reference
-alleles, so TPMT heterozygous at two positions is reported as `*1/*3A` rather than `*3B/*3C`. Ties
-with different phenotypes are flagged, and in activity-score genes the lowest score is reported, as
-CPIC advises when phase is unknown. DPYD follows its own CPIC rule and has its own branch.
+alleles, so TPMT heterozygous at two positions is reported as `*1/*3A` rather than `*3B/*3C`. That
+answers which diplotype is most likely, not which ones are possible. When another pair explains the
+same genotypes with a *different* phenotype, the two are written as one result, in the convention
+CPIC reporting uses: `*1/*3A OR *3B/*3C`. The order is not cosmetic. CPIC assigns a pair of variants
+found together to the same chromosome[^cpic2025], so `*1/*3A` stays the called diplotype and the
+phenotype the recommendation is looked up with; the reading in *trans* is rare — the compound
+`*3B/*3C` is estimated at about 1 in 515,861 in Europeans[^cpic2018] — so the report presents it as
+a remote possibility rather than an equal one, and says that genotyping the parents is what settles
+it. What it does not do is drop it. In
+activity-score genes the lowest score is reported, as CPIC advises when phase is unknown. DPYD
+follows its own CPIC rule and has its own branch.
 
-Four things that are easy to get wrong, and what the code does about them:
+Both points above come from the CPIC guideline supplements, which are published separately from the
+guideline text and are **not** part of the `data/cpic.json` export bundled here; they are cited as
+external sources and were not derived from this repository's data.
+
+[^cpic2018]: Relling MV, Schwab M, Whirl-Carrillo M, et al. Clinical Pharmacogenetics Implementation
+    Consortium Guideline for Thiopurine Dosing Based on TPMT and NUDT15 Genotypes: 2018 Update.
+    *Clinical Pharmacology & Therapeutics*. 2019;105(5):1095-1105.
+    [doi:10.1002/cpt.1304](https://doi.org/10.1002/cpt.1304) — supplemental tables.
+
+[^cpic2025]: Maillard M, Schwab M, Whirl-Carrillo M, et al. Clinical Pharmacogenetics Implementation
+    Consortium (CPIC) Guideline for Thiopurine Dosing Based on TPMT and NUDT15 Genotypes: 2025
+    Update. *Clinical Pharmacology & Therapeutics*. 2026;119(4):916-927.
+    [doi:10.1002/cpt.70209](https://doi.org/10.1002/cpt.70209) — supplemental material. A correction
+    was published: *Clinical Pharmacology & Therapeutics*. 2026;119(6):1671-1672.
+    [doi:10.1002/cpt.70298](https://doi.org/10.1002/cpt.70298).
+
+Five things that are easy to get wrong, and what the code does about them:
 
 - **A diplotype is not the whole answer.** The reports also list each position that was read and
   carries a variant, with the genotype and whether it is in one copy or two, so that a reader can
@@ -184,6 +219,11 @@ Four things that are easy to get wrong, and what the code does about them:
 - **A gene is not normal just because nothing was found.** Positions that were not genotyped are
   counted, reported as `positions read`, and the alleles that could have been missed are listed. An
   exome does not cover `CYP2C19 rs12248560`, so every exome report says the `*17` allele was not read.
+  A gene with nothing found but altered-function alleles left unseen is reported as **only partly
+  read**, separately from the genes that were read in full, in both versions of the report: a result
+  built on a handful of positions is evidence of very little, and reading it as "normal" is the
+  mistake the separation is there to prevent. A gene where not one position identifying an
+  altered-function allele was read is reported as not assessed, with no diplotype at all.
 - **A gene that was not assessed still changes prescribing.** CPIC has rows for exactly this, such as
   thiopurines with TPMT but no NUDT15. The report uses them and names the missing gene.
 - **Strand.** Genotypes read on the opposite strand are flipped, except at A/T and C/G variants,

@@ -12,7 +12,6 @@ from pgx import annotations as ann
 from pgx import report, sources
 from pgx.caller import Caller, load_cpic
 
-
 EXAMPLES = """examples:
   python make_reports.py                              every demo participant, from the workbooks
   python make_reports.py DEMO-02 DEMO-06              only these participants

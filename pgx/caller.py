@@ -106,6 +106,7 @@ class GeneCall:
         """The variants behind the reported diplotype."""
         return [o for o in self.observations if o.defining]
     alternatives: list[str] = field(default_factory=list)
+    phase_alternatives: list[tuple[str, str]] = field(default_factory=list)  # (diplotype, phenotype)
     notes: list[str] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)  # what the participant needs to know was not read
     unread_alleles: list[str] = field(default_factory=list)  # altered-function alleles with no position read
@@ -113,6 +114,28 @@ class GeneCall:
     @property
     def indeterminate(self) -> bool:
         return self.status == "called" and self.phenotype in ("", "Indeterminate")
+
+    @property
+    def diplotype_shown(self) -> str:
+        """The diplotype as the report writes it: `*1/*3A OR *3B/*3C` when phase is unknown.
+
+        CPIC assigns variants found together to one chromosome, so the first reading is the one
+        used for the recommendation. The alternative is far rarer, not impossible, and it is written
+        alongside rather than as a separate result.
+        """
+        if not self.phase_alternatives:
+            return self.diplotype
+        return " OR ".join([self.diplotype] + [dip for dip, _ in self.phase_alternatives])
+
+    @property
+    def partial(self) -> bool:
+        """Nothing was found that changes prescribing, but altered alleles could not be seen.
+
+        Such a result says only "no altered allele among the positions read". Reporting it as
+        "no change found", next to genes that were read in full, invites the opposite reading.
+        """
+        return (self.status == "called" and not self.actionable
+                and not self.indeterminate and bool(self.unread_alleles))
 
 
 class GeneModel:
@@ -172,6 +195,27 @@ class Caller:
         self.models = {gene: GeneModel(list(a.values())) for gene, a in alleles.items()}
         self.function = {(gene, name): (function, activity) for gene, name, function, activity in cpic["functions"]}
         self.phenotypes = cpic["phenotypes"]
+        self._keys: dict[str, set[str]] = {}
+
+    def _altered_alleles(self, gene: str, model: GeneModel):
+        """Alleles of known altered function, each with the positions that identify it."""
+        for a in model.alleles.values():
+            function = (self.function.get((gene, a.name), ("", None))[0] or "").lower()
+            if a.is_reference or not function or function.startswith(UNCHANGED_FUNCTION):
+                continue
+            required = model.required(a)
+            yield a, (model.informative(required) or required)
+
+    def key_positions(self, gene: str) -> set[str]:
+        """Every position that identifies an altered-function allele of the gene.
+
+        Read none of them and the gene was not really tested, whatever the other positions say.
+        """
+        if gene not in self._keys:
+            model = self.models.get(gene)
+            self._keys[gene] = set() if model is None or model.reference is None else {
+                rs for _, positions in self._altered_alleles(gene, model) for rs in positions}
+        return self._keys[gene]
 
     def call_all(self, genotypes: dict[str, tuple[str, str]], assay: str = "exome") -> list[GeneCall]:
         return [self.call(g, genotypes, assay) for g in sorted(set(self.method) | set(EXCLUDED_GENES))]
@@ -189,6 +233,13 @@ class Caller:
         call.positions_read = len(observed)
         if not observed:
             call.status = "not_called"
+            return call
+
+        key = self.key_positions(gene)
+        if key and not key & set(observed):
+            call.status = "not_called"
+            call.notes.append(f"{len(observed)} position(s) read, none of which identifies an "
+                              "altered-function allele")
             return call
 
         self._list_blind_spots(model, observed, call, assay)
@@ -230,12 +281,7 @@ class Caller:
     def _list_blind_spots(self, model: GeneModel, observed: dict, call: GeneCall, assay: str) -> None:
         if assay == "exome":
             call.limitations = [text for rs, text in CRITICAL_POSITIONS.get(call.gene, []) if rs not in observed]
-        for a in model.alleles.values():
-            function = (self.function.get((call.gene, a.name), ("", None))[0] or "").lower()
-            if a.is_reference or not function or function.startswith(UNCHANGED_FUNCTION):
-                continue
-            required = model.required(a)
-            key_positions = model.informative(required) or required
+        for a, key_positions in self._altered_alleles(call.gene, model):
             if key_positions and not any(rs in observed for rs in key_positions):
                 call.unread_alleles.append(a.name)
 
@@ -254,7 +300,8 @@ class Caller:
             return len(others), unobserved, sum(len(model.required(a)) for a in others)
 
         best = min(map(cost, pairs))
-        results = [(a, b, *self._interpret(call.gene, a, b)) for a, b in pairs if cost((a, b)) == best]
+        explained = [(a, b, *self._interpret(call.gene, a, b)) for a, b in pairs]
+        results = [r for r in explained if cost((r[0], r[1])) == best]
         if call.method == "ACTIVITY_SCORE":
             results.sort(key=lambda r: float(r[2]) if r[2] != "n/a" else 99)
         else:
@@ -274,6 +321,27 @@ class Caller:
             if len(known) > 1:
                 call.notes.append("phase unknown: possible diplotypes have different phenotypes; "
                                   + ("lowest score used" if call.method == "ACTIVITY_SCORE" else "needs review"))
+
+        # Preferring the pair with the fewest non-reference alleles answers "which diplotype is most
+        # likely", not "which diplotypes are possible". Two heterozygous variants read without phase
+        # are *1/*3A if they sit on one chromosome and *3B/*3C if on both, and CPIC gives those two
+        # different phenotypes. CPIC assumes the first, which is why it stays the called diplotype
+        # and drives the recommendation; the second is orders of magnitude rarer, not impossible, so
+        # it is written alongside it (`*1/*3A OR *3B/*3C`) instead of being dropped or given equal
+        # weight. Only phase settles it, and in practice that means genotyping the parents.
+        for other in explained:
+            if cost((other[0], other[1])) == best or other[3] in (phenotype, "Indeterminate"):
+                continue
+            entry = (_diplotype(other[0].name, other[1].name, model.reference.name), other[3])
+            if entry not in call.phase_alternatives:
+                call.phase_alternatives.append(entry)
+        if call.phase_alternatives:
+            call.phase_alternatives.sort()
+            call.notes.append(
+                f"reported as {call.diplotype_shown}: CPIC assumes the variants are on the same "
+                "chromosome, and the other reading, " + ", ".join(
+                    f"{dip} ({pheno})" for dip, pheno in call.phase_alternatives)
+                + ", is much rarer; genotyping the parents is what settles it")
         return True
 
     def _dpyd(self, model: GeneModel, observed: dict, call: GeneCall) -> bool:

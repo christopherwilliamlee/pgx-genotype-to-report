@@ -120,12 +120,12 @@ def match(pair: tuple[str, str], annotation: Annotation) -> tuple[str | None, st
 
     universe = {allele for _, alleles in rows for allele in alleles}
 
-    if all(len(allele) == 1 for allele in observed) and not set(observed) <= universe:
-        if universe not in ({"A", "T"}, {"C", "G"}):
-            flipped = sorted(COMPLEMENT.get(allele, allele) for allele in observed)
-            for genotype, alleles in rows:
-                if len(alleles) == 2 and sorted(alleles) == flipped:
-                    return genotype, "complement"
+    if (all(len(allele) == 1 for allele in observed) and not set(observed) <= universe
+            and universe not in ({"A", "T"}, {"C", "G"})):
+        flipped = sorted(COMPLEMENT.get(allele, allele) for allele in observed)
+        for genotype, alleles in rows:
+            if len(alleles) == 2 and sorted(alleles) == flipped:
+                return genotype, "complement"
 
     # deletions in VCF notation (CT/C) against ClinPGx notation (CT/del)
     present = universe - {"del"}
@@ -157,7 +157,10 @@ def findings(annotations: list[Annotation], genotypes: dict[str, tuple[str, str]
     control section rather than silently disappearing.
     """
     found, unmatched = [], []
-    for annotation in annotations:
+    # Sorted on the way in, with the key the SQL query uses, so that the report does not depend on
+    # the order the annotations arrived in: the references are numbered as they first appear, so an
+    # Excel sheet and a database table would otherwise number them differently.
+    for annotation in sorted(annotations, key=lambda a: (a.gene, a.rsid, a.level, a.id)):
         pair = genotypes.get(annotation.rsid)
         if pair is None or annotation.level not in levels:
             continue

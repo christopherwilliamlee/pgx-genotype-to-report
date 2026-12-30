@@ -1,0 +1,66 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    name: python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements.txt pytest ruff
+      - run: ruff check .
+      - run: pytest -q
+      # The command line is what people actually run, so it is exercised too.
+      - run: python make_reports.py --html-only --output reports
+      - name: twelve reports, each one marked as a demonstration
+        run: |
+          count=$(ls reports/*.html | wc -l)
+          echo "HTML reports written: $count"
+          test "$count" -eq 12
+          # One file at a time, with grep -q: `grep -L` exits 0 when every file
+          # matches and lists nothing, so `grep -L ... && exit 1` would fail the
+          # build precisely when all the reports are correctly marked.
+          for f in reports/*.html; do
+            grep -q "Not for clinical use" "$f" || { echo "notice missing: $f"; exit 1; }
+          done
+
+  database:
+    name: postgresql
+    runs-on: ubuntu-latest
+    env:
+      # The database the service container starts with; db/load_demo.py creates the schemas in it.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - run: python db/load_demo.py "$TEST_DATABASE_URL"
+      # Runs the tests that are skipped without a database, including the one that asserts the
+      # reports come out identical whether they were built from the workbooks or from PostgreSQL.
+      - run: pytest -q
