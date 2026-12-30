@@ -186,13 +186,30 @@ bases at every comparable position. Among them it prefers the pair with the fewe
 alleles, so TPMT heterozygous at two positions is reported as `*1/*3A` rather than `*3B/*3C`. That
 answers which diplotype is most likely, not which ones are possible. When another pair explains the
 same genotypes with a *different* phenotype, the two are written as one result, in the convention
-CPIC reporting uses: `*1/*3A OR *3B/*3C`. The order is not cosmetic. CPIC assumes variants found
-together are on the same chromosome, so `*1/*3A` stays the called diplotype and the phenotype the
-recommendation is looked up with; the reading in *trans* is rare enough to be a remote possibility
-rather than an equal one, and the report says so, along with the fact that genotyping the parents is
-what settles it. What it does not do is drop it. In
+CPIC reporting uses: `*1/*3A OR *3B/*3C`. The order is not cosmetic. CPIC assigns a pair of variants
+found together to the same chromosome[^cpic2025], so `*1/*3A` stays the called diplotype and the
+phenotype the recommendation is looked up with; the reading in *trans* is rare — the compound
+`*3B/*3C` is estimated at about 1 in 515,861 in Europeans[^cpic2018] — so the report presents it as
+a remote possibility rather than an equal one, and says that genotyping the parents is what settles
+it. What it does not do is drop it. In
 activity-score genes the lowest score is reported, as CPIC advises when phase is unknown. DPYD
 follows its own CPIC rule and has its own branch.
+
+Both points above come from the CPIC guideline supplements, which are published separately from the
+guideline text and are **not** part of the `data/cpic.json` export bundled here; they are cited as
+external sources and were not derived from this repository's data.
+
+[^cpic2018]: Relling MV, Schwab M, Whirl-Carrillo M, et al. Clinical Pharmacogenetics Implementation
+    Consortium Guideline for Thiopurine Dosing Based on TPMT and NUDT15 Genotypes: 2018 Update.
+    *Clinical Pharmacology & Therapeutics*. 2019;105(5):1095-1105.
+    [doi:10.1002/cpt.1304](https://doi.org/10.1002/cpt.1304) — supplemental tables.
+
+[^cpic2025]: Maillard M, Schwab M, Whirl-Carrillo M, et al. Clinical Pharmacogenetics Implementation
+    Consortium (CPIC) Guideline for Thiopurine Dosing Based on TPMT and NUDT15 Genotypes: 2025
+    Update. *Clinical Pharmacology & Therapeutics*. 2026;119(4):916-927.
+    [doi:10.1002/cpt.70209](https://doi.org/10.1002/cpt.70209) — supplemental material. A correction
+    was published: *Clinical Pharmacology & Therapeutics*. 2026;119(6):1671-1672.
+    [doi:10.1002/cpt.70298](https://doi.org/10.1002/cpt.70298).
 
 Five things that are easy to get wrong, and what the code does about them:
 
