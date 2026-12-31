@@ -35,3 +35,8 @@ def test_circular_consensus_is_left_out():
     assert "39032822" in left_out_of_headline("DPYD", "*1/*1", "2")
     assert "37354993" in left_out_of_headline("CYP3A5", "*1/*3", "2,7")
     assert left_out_of_headline("CYP3A5", "*1/*3", "2") is None
+
+
+def test_circularity_can_be_limited_to_some_samples():
+    assert "35931342" in left_out_of_headline("TPMT", "*1/*3A", "2,6", "NA12753")
+    assert left_out_of_headline("TPMT", "*1/*3C", "2,6", "NA18855") is None
