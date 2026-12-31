@@ -76,7 +76,7 @@ The frequencies are in `data/cpic_frequencies.json` (public CPIC API, `populatio
 
 A partly read gene counts as CPIC's "No Result" when recommendations are looked up, not as Normal (commit `2cbb165`, with a test: an altered TPMT with a partly read NUDT15 uses the row for an unassessed NUDT15).
 
-## 1. Result BEFORE the corrections (11:56, commit `40e9c1b`), under the rule fixed before any result
+## 1. Result BEFORE the corrections (11:56, commit `40e9c1b`), under the rule pre-specified before any result
 
 Ten samples, 11 genes in the headline (DPYD out because of circularity, plus the cells marked below), **86 comparisons**.
 
@@ -90,7 +90,7 @@ By gene (caller×consensus, PharmCAT×consensus, caller×PharmCAT): CYP2B6 8/9, 
 CYP3A5 9/9 in all three; CYP4F2 4/7, 4/7, 7/7; NAT2 3/5, 4/5, 3/5; NUDT15 1/1 in all three; SLCO1B1 5/10, 4/10, 9/10;
 TPMT 9/9 in all three; UGT1A1 4/6, 6/6, 4/6; VKORC1 10/10 in all three.
 
-**Post hoc sensitivity, outside the fixed rule and not the headline:** if `SLCO1B1*37` counted as `*1` against the consensus
+**Post hoc sensitivity, outside the pre-specified rule and not the headline:** if `SLCO1B1*37` counted as `*1` against the consensus
 (both have normal function, see section 4), it would be 75/86 (caller) and 77/86 (PharmCAT). Only NA18564 and NA19109 change.
 The repository's rule was not changed because of this.
 
@@ -132,7 +132,7 @@ this caller's genotypes at every position where it has a record (CYP4F2, SLCO1B1
 
 ### 2.3 Only PharmCAT disagrees with the consensus (2 cells, besides the 9 above)
 
-- **HG00276 NAT2**: PharmCAT *6/*16 against consensus *5/*6. This is the consensus's granularity, not an error: bare `*5` includes the old *5A/*5D, now `*16`. Genotype rs1208 1/1 (panel 1\|1) requires the haplotype with 341C to carry 803A, that is, `*16`. Under the fixed rule it counts as "different". I did not change the rule.
+- **HG00276 NAT2**: PharmCAT *6/*16 against consensus *5/*6. This is the consensus's granularity, not an error: bare `*5` includes the old *5A/*5D, now `*16`. Genotype rs1208 1/1 (panel 1\|1) requires the haplotype with 341C to carry 803A, that is, `*16`. Under the pre-specified rule it counts as "different". I did not change the rule.
 - **HG00276 SLCO1B1**: PharmCAT `*1/*15 OR *1/*45` (partial), the caller `*1/*15` (equal to the consensus). Cause: **input data**. rs71581941 is ./. in this sample (low quality), so PharmCAT cannot exclude `*45`. The caller assumed the allele absent and lists it as "unread: *45". The panel gives 0\|0 at rs71581941, so the assumption was right here. That is luck, not method.
 
 ### 2.4 Count by cause (the 13 caller×consensus disagreements)
@@ -180,7 +180,7 @@ A partly read gene counts as "No Result" when recommendations are looked up.
 
 ## 6. How it was done, and what was not read
 
-- **Rule fixed beforehand**: commits `4ac3396` (concordance) and `40e9c1b` (name map). Before fixing it I **had already seen** the consensus cells and the TPMT genotypes in the VCFs. I had **not** seen any call from this caller or from PharmCAT.
+- **Rule pre-specified beforehand**: commits `4ac3396` (concordance) and `40e9c1b` (name map). Before pre-specifying it I **had already seen** the consensus cells and the TPMT genotypes in the VCFs. I had **not** seen any call from this caller or from PharmCAT.
   **After the results I changed two things:** a partly read gene became a "no call" (`8936735`), and abstaining stopped counting as a disagreement, with three columns (`f35f519`). Tables 1 to 3 show the effect.
 - Input: per-sample DRAGEN 3.7.6 gVCF → VCF (`pgx/gvcf.py`: FILTER PASS, GQ ≥ 20, DP ≥ 10; low quality becomes ./., never 0/0). **51 ./. positions** across the 10 samples (CYP2B6 21, CYP4F2 13, RYR1 8, SLCO1B1 7, UGT1A1 1, NUDT15 1, TPMT 0).
 - PharmCAT 3.4.0 (JAR) with the official preprocessor (bcftools 1.25, GRCh38 reference from Zenodo 7288118), without `--missing-to-ref` or equivalents. 378 "missing" positions belong to G6PD, CYP2D6, CYP3A4, F5, F2 and one POI, all out of scope.
