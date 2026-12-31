@@ -18,7 +18,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# Genes whose consensus was built with the same data the callers are run on
+# Genes whose consensus was built with the same data the callers are run on.
+# Also checked: the CYP2C8/9/19 re-characterisation (PMID 35134542) sequenced its own genomes and
+# used 1000 Genomes only to phase, so its cells stay in. Not checked, for lack of the full text:
+# PMID 34020041 (CYP2C9, CYP2C19, VKORC1) and PMID 35931342 (TPMT, NUDT15).
 CIRCULAR_GENES = {
     "DPYD": "1000 Genomes WGS counted as one of the sources (PMID 39032822)",
 }
