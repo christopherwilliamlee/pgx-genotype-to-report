@@ -263,12 +263,14 @@ def test_database_and_workbook_give_the_same_annotations():
     assert by_id(ann.from_database(os.environ["TEST_DATABASE_URL"])) == by_id(ANNOTATIONS)
 
 
-# ---------------------------------------------------------------- partly read genes are never written as normal
+# ---------------------------------------------------------------- unread alleles are weighed by frequency
 
 # Genes with an altered-function allele defined only by an indel or a repeat and a normal reference
 # result. CYP3A5 is left out on purpose: its reference *1/*1 is an altered, actionable phenotype
 # (tacrolimus), and an actionable result keeps its diplotype.
 BLIND_GENES = ["CYP2C9", "DPYD", "NUDT15", "TPMT", "UGT1A1"]
+COMMON = ["NUDT15", "UGT1A1"]  # unread alleles add up to 1% or more in some CPIC population group
+RARE = ["CYP2C9", "DPYD", "TPMT"]  # they add up to less
 
 
 def reference_genotypes(gene):
@@ -278,26 +280,70 @@ def reference_genotypes(gene):
     return {rs: (base, base) for rs, base in ref.items() if base in IUPAC and len(IUPAC[base]) == 1}
 
 
-@pytest.mark.parametrize("gene", BLIND_GENES)
-def test_a_gene_with_an_allele_the_caller_cannot_read_is_never_written_as_normal(gene):
+@pytest.mark.parametrize("gene", COMMON)
+def test_a_gene_whose_unread_alleles_are_common_is_never_written_as_normal(gene):
     call = CALLER.call(gene, reference_genotypes(gene), "genome")
-    assert call.partial and call.unread_alleles
+    assert call.partial and call.unread_alleles and call.unread_frequency >= 0.01
     assert call.diplotype_shown == "not confirmed"
     assert call.phenotype_shown == "partly read"
     assert "Normal" not in call.phenotype_shown and "*1/*1" not in call.diplotype_shown
+
+
+@pytest.mark.parametrize("gene", RARE)
+def test_a_gene_whose_unread_alleles_are_rare_is_called_and_names_the_risk_that_remains(gene):
+    call = CALLER.call(gene, reference_genotypes(gene), "genome")
+    assert not call.partial and call.unread_alleles and call.unread_frequency < 0.01
+    assert call.phenotype_shown == call.phenotype and call.diplotype_shown == call.diplotype
+    assert {name for name, _, _ in call.residual_risk} == set(call.unread_alleles)
+
+
+def test_tpmt_is_called_with_star_42_named_and_its_missing_frequency_said():
+    """CPIC publishes no frequency for TPMT *42, so it adds nothing to the sum; the report must say so."""
+    call = CALLER.call("TPMT", reference_genotypes("TPMT"), "genome")
+    assert call.diplotype_shown == "*1/*1" and ("*42", None, "") in call.residual_risk
+    html = report.to_html(content(reference_genotypes("TPMT"), "genome"), "clinician")
+    assert "*42" in html and "no frequency in CPIC" in html
+
+
+def test_the_frequency_of_the_unread_allele_is_the_highest_group_not_an_average():
+    call = CALLER.call("CYP2C9", reference_genotypes("CYP2C9"), "genome")
+    by_name = {name: (freq, group) for name, freq, group in call.residual_risk}
+    assert by_name["*6"] == (0.00880176, "Sub-Saharan African")
+    assert call.unread_group == "Sub-Saharan African" and call.unread_frequency == pytest.approx(0.0088, abs=1e-4)  # *25 is in another group: groups are summed separately
 
 
 def test_ugt1a1_with_the_repeat_unread_is_not_normal_even_though_every_snv_is_reference():
     call = CALLER.call("UGT1A1", reference_genotypes("UGT1A1"), "genome")
     assert call.diplotype == "*1/*1"  # what the positions read allow: kept for the grouping logic
     assert {"*28", "*36", "*37"} <= set(call.unread_alleles)
+    assert call.unread_frequency > 0.3  # *28 alone is 15% to 41% depending on the group
+
+
+def test_the_threshold_is_the_only_thing_that_separates_the_two_outcomes(monkeypatch):
+    from pgx import caller
+    monkeypatch.setattr(caller, "ABSTAIN_FREQUENCY", 0.0001)
+    assert CALLER.call("TPMT", reference_genotypes("TPMT"), "genome").partial is False  # *42 has no frequency
+    assert CALLER.call("CYP2C9", reference_genotypes("CYP2C9"), "genome").partial
+    monkeypatch.setattr(caller, "ABSTAIN_FREQUENCY", 0.6)
+    assert not CALLER.call("UGT1A1", reference_genotypes("UGT1A1"), "genome").partial
+
+
+def test_a_gene_without_any_frequency_in_the_table_abstains():
+    call = Caller(CPIC, frequencies={}).call("TPMT", reference_genotypes("TPMT"), "genome")
+    assert call.partial
+
+
+def test_a_sparse_input_still_abstains():
+    """TPMT read at one position leaves most altered alleles unseen, and together they are common."""
+    call = CALLER.call("TPMT", {"rs1142345": ("T", "T")})
+    assert call.partial and call.unread_frequency >= 0.01
 
 
 def test_the_report_tables_say_partly_read_where_they_used_to_say_normal():
-    r = content({rs: g for gene in ("UGT1A1", "TPMT") for rs, g in reference_genotypes(gene).items()}, "genome")
-    assert {"UGT1A1", "TPMT"} <= {c.gene for c in r["partial"]}
+    r = content({rs: g for gene in ("UGT1A1", "NUDT15") for rs, g in reference_genotypes(gene).items()}, "genome")
+    assert {"UGT1A1", "NUDT15"} <= {c.gene for c in r["partial"]}
     html = report.to_html(r, "clinician")
-    for gene in ("UGT1A1", "TPMT"):
+    for gene in ("UGT1A1", "NUDT15"):
         row = next((line for line in html.splitlines()
                     if f"<td><em>{gene}</em></td><td>not confirmed</td><td>partly read</td>" in line), None)
         assert row, gene
@@ -307,6 +353,14 @@ def test_the_report_tables_say_partly_read_where_they_used_to_say_normal():
 def test_an_altered_result_keeps_its_diplotype_even_if_other_alleles_were_not_read():
     call = CALLER.call("TPMT", {**reference_genotypes("TPMT"), "rs1142345": ("T", "C")}, "genome")
     assert call.actionable and not call.partial and call.diplotype_shown == "*1/*3C"
+
+
+def test_a_partly_read_partner_gene_is_searched_as_no_result_not_as_normal():
+    """TPMT altered with NUDT15 only partly read: the CPIC row written for an unknown NUDT15 applies."""
+    genotypes = {**reference_genotypes("NUDT15"), **reference_genotypes("TPMT"), "rs1142345": ("T", "C")}
+    assert CALLER.call("NUDT15", genotypes, "genome").partial
+    tpmt = card(content(genotypes, "genome"), "TPMT")
+    assert tpmt and "NUDT15" in tpmt["unknown"]
 
 
 # ---------------------------------------------------------------- equally likely readings: the most severe first

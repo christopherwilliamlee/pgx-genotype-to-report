@@ -153,6 +153,8 @@ def build(participant: Participant, cpic: dict, texts: dict[str, dict], caller: 
         "not_assessed": [c for c in calls if c.status != "called"],
         "phase_unknown": [c for c in calls if c.phase_alternatives],
         "equal_readings": [c for c in calls if c.equal_readings],
+        # Called, but with altered alleles unread whose summed frequency is below the abstention threshold
+        "residual": [c for c in calls if c.status == "called" and c.residual_risk and not c.partial],
         "limitations": [(c.gene, text) for c in calls if c.status == "called" for text in c.limitations],
         "variants": variant_rows(calls, reported),
         "all_variants": variant_rows(calls),

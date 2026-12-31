@@ -31,8 +31,9 @@ sponsored research project (U24HG015244).
 
 ## CPIC — CC0 1.0
 
-**File:** `data/cpic.json` (allele definitions, phenotypes and drug recommendations), exported from
-the CPIC database on 2026-10-24.
+**Files:** `data/cpic.json` (allele definitions, phenotypes and drug recommendations), exported from
+the CPIC database on 2026-10-24, and `data/cpic_frequencies.json` (allele frequencies by population
+group, from the CPIC API view `population_frequency_view`, fetched on 2026-12-31).
 
 CPIC content is published free of restriction under the
 [CC0 1.0 Universal Public Domain Dedication](https://creativecommons.org/publicdomain/zero/1.0/).

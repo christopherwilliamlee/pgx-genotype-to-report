@@ -56,9 +56,25 @@ UNCHANGED_FUNCTION = ("normal", "uncertain", "unknown", "iv/normal")
 # (README, "What the caller does not read"), and any gene whose key positions are missing in a sample.
 NOT_CONFIRMED = "not confirmed"
 PARTLY_READ = "partly read"
+# A gene whose altered alleles could not be read is written as partly read only when those alleles are
+# common enough to matter: when the sum of their allele frequencies, in the CPIC population group where
+# it is highest, reaches this value. 1% of alleles means about 2% of people in that group carry one, so
+# one result in fifty called normal would be wrong. Below it the gene is called as usual and the report
+# names each unread allele with its frequency (GeneCall.residual_risk). The caller does not know the
+# participant's ancestry, so the highest group is used; that errs towards abstaining. The value is a
+# judgement, not a CPIC rule: with it UGT1A1 (*28 alone is 15 to 41%) and CYP3A5 (*7, up to 12%) abstain
+# and TPMT (*42, no frequency in CPIC's table) does not. Which genes fall on each side, and how that
+# changes with the value, is in the validation report.
+ABSTAIN_FREQUENCY = 0.01
+FREQUENCIES_PATH = Path(__file__).resolve().parent.parent / "data" / "cpic_frequencies.json"
 # Function of an allele as a number, so that two alleles can be ranked the way activity scores are:
 # the lower the sum, the more severe the phenotype. Anything else (uncertain, unknown) has no rank.
 FUNCTION_RANK = {"no function": 0, "decreased function": 1, "normal function": 2, "increased function": 3}
+
+
+def load_frequencies(path: Path = FREQUENCIES_PATH) -> dict[str, dict[str, dict[str, float]]]:
+    """CPIC allele frequencies by gene, allele and population group (scripts/fetch_cpic_frequencies.py)."""
+    return json.loads(path.read_text(encoding="utf-8"))["frequencies"]
 
 
 def load_cpic(path: Path) -> dict:
@@ -120,6 +136,13 @@ class GeneCall:
     notes: list[str] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)  # what the participant needs to know was not read
     unread_alleles: list[str] = field(default_factory=list)  # altered-function alleles with no position read
+    # Whether those alleles are common enough that the gene cannot be called (ABSTAIN_FREQUENCY)
+    too_uncertain: bool = False
+    unread_frequency: float = 0.0  # summed frequency of the unread alleles in the group where it is highest
+    unread_group: str = ""
+    # What a gene that was called anyway may still hide: (allele, highest frequency, population group),
+    # with None where CPIC has no frequency for the allele
+    residual_risk: list[tuple[str, float | None, str]] = field(default_factory=list)
 
     @property
     def indeterminate(self) -> bool:
@@ -156,7 +179,7 @@ class GeneCall:
         "no change found", next to genes that were read in full, invites the opposite reading.
         """
         return (self.status == "called" and not self.actionable
-                and not self.indeterminate and bool(self.unread_alleles))
+                and not self.indeterminate and self.too_uncertain)
 
 
 class GeneModel:
@@ -206,7 +229,8 @@ class GeneModel:
 
 
 class Caller:
-    def __init__(self, cpic: dict):
+    def __init__(self, cpic: dict, frequencies: dict | None = None):
+        self.frequencies = load_frequencies() if frequencies is None else frequencies
         self.method = {g["gene"]: g["method"] for g in cpic["genes"]}
         alleles: dict[str, dict[str, Allele]] = {}
         for gene, name, is_reference, rsid, base in cpic["definitions"]:
@@ -305,6 +329,26 @@ class Caller:
         for a, key_positions in self._altered_alleles(call.gene, model):
             if key_positions and not any(rs in observed for rs in key_positions):
                 call.unread_alleles.append(a.name)
+        self._weigh_unread(call)
+
+    def _weigh_unread(self, call: GeneCall) -> None:
+        """Decide, by allele frequency, whether the alleles that could not be read stop the call."""
+        if not call.unread_alleles:
+            return
+        table = self.frequencies.get(call.gene)
+        if table is None:  # nothing to weigh them with: abstain
+            call.too_uncertain = True
+            return
+        by_group: dict[str, float] = {}
+        for name in call.unread_alleles:
+            for group, value in table.get(name, {}).items():
+                by_group[group] = by_group.get(group, 0.0) + value
+        call.unread_group, call.unread_frequency = max(by_group.items(), key=lambda kv: kv[1], default=("", 0.0))
+        call.too_uncertain = call.unread_frequency >= ABSTAIN_FREQUENCY
+        for name in call.unread_alleles:
+            groups = table.get(name)
+            top = max(groups.items(), key=lambda kv: kv[1]) if groups else None
+            call.residual_risk.append((name, top[1] if top else None, top[0] if top else ""))
 
     def _best_pair(self, model: GeneModel, observed: dict, call: GeneCall) -> bool:
         candidates = [model.reference] + [a for a in model.alleles.values() if model.is_candidate(a, observed)]

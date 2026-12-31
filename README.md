@@ -258,16 +258,32 @@ repeat is skipped, so **alleles defined only there are never called**, whatever 
 `*80+*28` and `*80+*37` of UGT1A1 are only partly read: the caller sees rs887829, not the repeat, and
 lists them as alternatives of `*80`.
 
-**A gene with one of these alleles is never written as normal.** When nothing altered is found at the
-positions that were read, the report does not print `*1/*1` or `Normal Metabolizer` for it. The gene goes
-into the "only partly read" group, and both the diplotype and the phenotype columns say `not confirmed`
-and `partly read`, with the alleles that could not be seen listed next to them. A carrier of `*28`
-whose rs887829 reads C/C therefore comes out as UGT1A1 partly read, not as `*1/*1`. The rule applies
-to every gene in the table above, and to any gene whose key positions are missing in a sample. It
-covers the alleles with a known altered function: that is all of them except RYR1 `c.51_53del` and
-`c.13994_13995delTCinsCT`, whose function CPIC records as uncertain, and `c.14510delA`, recorded as
-normal. An altered result keeps its diplotype (`*1/*6`, say), with the unread alleles listed beside it;
-those results can still hide a second allele on the other copy.
+**Whether a gene is written as normal depends on how common the alleles it cannot read are.** For each
+gene the caller adds up the CPIC frequencies of its unread altered-function alleles, population group by
+group (`data/cpic_frequencies.json`, from `scripts/fetch_cpic_frequencies.py`), and takes the group where
+the sum is highest, because it does not know the participant's ancestry. At **1% or more** (`ABSTAIN_FREQUENCY`
+in `pgx/caller.py`; about 2% of people in that group would carry one) the gene is not called: it goes into
+the "only partly read" group, and the diplotype and phenotype columns say `not confirmed` and `partly read`.
+Below 1% the gene is called as usual and the report adds a line that names each unread allele and its
+frequency, or says that CPIC publishes none.
+
+The threshold is a judgement, not a CPIC rule. Where it falls today, with the highest group in brackets:
+
+- UGT1A1: `*28` 41%, `*36` 8.4%, `*37` 5.7%, summing to 51% (African American/Afro-Caribbean). Not called.
+- CYP3A5: `*7`, 12% (African American/Afro-Caribbean). The reference result is actionable and keeps its diplotype.
+- NUDT15: `*6` 1.3% (East Asian), `*9` 0.18%, three with no frequency. 1.3% in all. Not called.
+- CYP2C9: `*6` 0.88% (Sub-Saharan African), `*25` 0.2%. 0.88% in all. Called, risk named.
+- DPYD: `c.295_298delTCAT` 0.018% (European), `c.1898delC` with no frequency. Called, risk named.
+- TPMT: `*42`, with no frequency in CPIC's table. Called, risk named.
+
+An allele with no frequency in CPIC's table adds nothing to the sum, and the report says so; that is not
+evidence that it is rare. CYP2C9 sits 0.12 points under the threshold. A gene with no frequencies at all
+in the table is not called, and neither is a gene read at so few positions that many alleles are unseen
+(TPMT at one position). An altered result keeps its diplotype (`*1/*6`, say), with the unread alleles
+listed beside it; those results can still hide a second allele on the other copy. In the drug
+recommendations a partly read gene counts as CPIC's "No Result", never as a normal phenotype. The rule
+covers the alleles with a known altered function, which is all of them except RYR1 `c.51_53del` and
+`c.13994_13995delTCinsCT` (function uncertain in CPIC) and `c.14510delA` (normal).
 
 CYP2D6, G6PD, HLA-A, HLA-B and MT-RNR1 are not called at all.
 
@@ -287,6 +303,7 @@ pgx/concordance.py       what counts as the same call
 pgx/report.py            report content, HTML and PDF
 pgx/annotations.py       ClinPGx annotations, and matching them to a genotype
 data/cpic.json           CPIC tables, exported 2026-10-24
+data/cpic_frequencies.json  CPIC allele frequencies by population group, fetched 2026-12-31
 data/clinpgx_annotations.xlsx  ClinPGx annotations and their texts, one sheet per table
 data/demo_genotypes.xlsx  the six fictional participants and their genotypes
 data/patient_texts.csv   plain-language card texts, editable without touching the code

@@ -53,9 +53,11 @@ def matching(cpic: dict, calls: list[GeneCall]) -> list[tuple[Recommendation, li
     """Recommendations that match the participant and differ from those for a normal phenotype.
 
     A gene that was not assessed matches CPIC's own "No Result" rows, which say what to do when that
-    genotype is unknown (TPMT without NUDT15, CYP2C19 without CYP2D6).
+    genotype is unknown (TPMT without NUDT15, CYP2C19 without CYP2D6). So does a gene that was only
+    partly read: "Normal" is not a result the caller can give for it, and searching the table with
+    "Normal" would pick the recommendation written for a person whose gene was read in full.
     """
-    called = {c.gene: c for c in calls if c.status == "called" and c.lookup_value}
+    called = {c.gene: c for c in calls if c.status == "called" and c.lookup_value and not c.partial}
     normal = normal_values(cpic)
     rows = load(cpic)
     index = {(r.drug, r.population, r.genes): r for r in rows}
