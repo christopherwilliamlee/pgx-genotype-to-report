@@ -16,6 +16,7 @@ writes two PDF reports: one in plain language for the participant and one for th
 | **Example output** | [`examples/DEMO-02_patient.pdf`](examples/DEMO-02_patient.pdf), [`examples/DEMO-02_clinician.pdf`](examples/DEMO-02_clinician.pdf) |
 | **The hard part** | [`pgx/caller.py`](pgx/caller.py): diplotypes from unphased genotypes, and [`pgx/annotations.py`](pgx/annotations.py): matching a genotype to its annotation |
 | **Tests** | [`tests/test_pgx.py`](tests/test_pgx.py) |
+| **Validation** | [`docs/validation.md`](docs/validation.md): 10 public 1000 Genomes samples against PharmCAT and the GeT-RM consensus |
 
 ## Run it
 
@@ -287,6 +288,10 @@ covers the alleles with a known altered function, which is all of them except RY
 
 CYP2D6, G6PD, HLA-A, HLA-B and MT-RNR1 are not called at all.
 
+## Validation against PharmCAT and the GeT-RM consensus
+
+On 10 public 1000 Genomes samples (86 gene-by-sample comparisons), this caller and the GeT-RM consensus **agree in 63, disagree in 13 and made no call in 10**; among the 76 cells it called, it agrees in 82.9% (PharmCAT against the same consensus: 75 of 86, 87.2%). A no call is a deliberate abstention, decided by the frequency of the alleles the caller cannot read, and is not counted as a disagreement. Of the 13 disagreements, 4 are this caller's limitation (UGT1A1 `*28` and NAT2 phase). The full comparison, with the three versions of the table, the attribution of every disagreement and the open questions, is in [`docs/validation.md`](docs/validation.md).
+
 ## Layout
 
 ```
@@ -308,7 +313,9 @@ data/clinpgx_annotations.xlsx  ClinPGx annotations and their texts, one sheet pe
 data/demo_genotypes.xlsx  the six fictional participants and their genotypes
 data/patient_texts.csv   plain-language card texts, editable without touching the code
 scripts/make_demo_data.py       writes the fictional genotype workbook
+scripts/fetch_cpic_frequencies.py  writes data/cpic_frequencies.json from the CPIC API
 scripts/make_clinpgx_workbook.py  writes the annotation workbook from data/clinpgx_source.json
+docs/validation.md       validation against PharmCAT and the GeT-RM consensus
 db/                      schema and loader
 ```
 
