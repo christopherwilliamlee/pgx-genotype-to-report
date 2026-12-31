@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pgx.concordance import agrees, compare, compare_with_getrm, from_caller, from_getrm, from_pharmcat
+from pgx.nomenclature import LEGACY, NAT2_ALSO, SAME_ERA
 
 AMBIGUOUS = "*1/*3A OR *3B/*3C"
 
@@ -77,6 +78,24 @@ def test_star_38_differs_from_star_1_between_the_two_callers():
 
 def test_nat2_star_4_is_not_the_reference():
     assert compare_with_getrm("NAT2", mine("NAT2", "*1/*1"), from_getrm("NAT2", "*4/*4")) == "different"
+
+
+@pytest.mark.parametrize("gene, shown, cell", [
+    ("NAT2", "*1/*4", "*12/*13"),
+    ("SLCO1B1", "*15/*20", "*17/*21"),
+    ("NUDT15", "*1/*3", "*1/*2"),
+])
+def test_legacy_names_are_translated(gene, shown, cell):
+    assert compare_with_getrm(gene, mine(gene, shown), from_getrm(gene, cell)) == "equivalent"
+
+
+@pytest.mark.parametrize("current", NAT2_ALSO["*5"])
+def test_a_base_name_does_not_stand_for_its_former_suballeles(current):
+    assert compare_with_getrm("NAT2", mine("NAT2", f"*1/{current}"), from_getrm("NAT2", "*1/*5")) == "different"
+
+
+def test_every_translated_gene_is_marked():
+    assert all(not SAME_ERA[gene][0] for gene in LEGACY)
 
 
 def test_vkorc1_bases_are_on_the_coding_strand():

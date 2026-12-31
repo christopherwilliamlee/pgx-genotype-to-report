@@ -11,7 +11,7 @@ Verdicts, in this order:
     "no call"          one side has no diplotype
     "equal"            both sides give the same set
     "equal (primary)"  one side gives only the preferred diplotype of the other
-    "equivalent"       one of the two above, after translating published GeT-RM names (below)
+    "equivalent"       one of the two above, after translating published GeT-RM names (pgx.nomenclature)
     "partial"          the sets share a diplotype that is not enough for any of the above; a
                        consensus of *3B/*3C against `*1/*3A OR *3B/*3C` lands here
     "different"        no diplotype in common
@@ -37,6 +37,7 @@ import re
 from dataclasses import dataclass
 
 from .getrm import read_cell
+from .nomenclature import LEGACY
 
 Diplotype = tuple[str, str]
 
@@ -48,17 +49,6 @@ NAMED_REFERENCE = {
     "RYR1": "Reference",
 }
 
-# Published GeT-RM name -> current CPIC name. Applied to both sides, only against the consensus.
-GETRM_NAMES = {
-    # *38 lacks c.991A>G, which older assays did not test; both are normal function (PMID 35134542)
-    "CYP2C19": {"*38": "*1"},
-    # The table uses the old NAT2 names. CPIC's *1 carries 803G (rs1208), which was old *12
-    "NAT2": {"*12": "*1"},
-    # *1A and *1B were renamed *1 and *37; in cpic.json *37 is rs2306283=G
-    "SLCO1B1": {"*1A": "*1", "*1B": "*37"},
-    # CPIC has no *60. *80 is a marker linked to *28 and *37 that the GeT-RM assays did not report
-    "UGT1A1": {"*60": "*1", "*80": "*1", "*80+*28": "*28", "*80+*37": "*37"},
-}
 # The table gives VKORC1 as bases of c.-1639G>A on the coding strand; CPIC names the + strand
 VKORC1_BASES = {"G": "rs9923231 reference (C)", "A": "rs9923231 variant (T)"}
 
@@ -146,7 +136,7 @@ def from_getrm(gene: str, cell: object, dpyd_stars: dict[str, str] | None = None
 
 
 def _translated(gene: str, calls: Calls) -> Calls:
-    names = GETRM_NAMES.get(gene, {})
+    names = LEGACY.get(gene, {})
 
     def move(pair: Diplotype) -> Diplotype:
         return _pair(*(names.get(a, a) for a in pair))

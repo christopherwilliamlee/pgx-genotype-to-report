@@ -233,6 +233,30 @@ The test suite covers these cases, all with synthetic genotypes. The one that ma
 that a gene with an actionable phenotype is never listed among the genes with no change found; the
 annotation tests assert that each of the three genotypes gets the text written for it.
 
+## What the caller does not read
+
+The caller compares single bases. A position where a CPIC allele is an insertion, a deletion or a
+repeat is skipped, so **alleles defined only there are never called**, whatever the input holds.
+
+| Gene | Never called | Note |
+| --- | --- | --- |
+| UGT1A1 | `*28`, `*36`, `*37` | `*28` is the actionable allele of the gene. It is a TA repeat (rs3064744) |
+| CYP2C9 | `*6`, `*25` | |
+| CYP3A5 | `*7` | |
+| DPYD | `c.295_298delTCAT (*7)`, `c.1898delC (*3)` | |
+| NUDT15 | `*6`, `*9`, `*13`, `*14`, `*18` | `*3` is called from its single-base position only |
+| RYR1 | `c.51_53del`, `c.7042_7044delGAG`, `c.13994_13995delTCinsCT`, `c.14510delA` | |
+| TPMT | `*42` | |
+
+`*80+*28` and `*80+*37` of UGT1A1 are only partly read: the caller sees rs887829, not the repeat, and
+lists them as alternatives of `*80`.
+
+**A `*28` carrier whose rs887829 reads C/C is reported as `*1/*1`, Normal Metabolizer.** The gene is
+listed as only partly read, with `*28` among the alleles not seen, but the diplotype does not show
+it. Do not use this report to clear anyone for irinotecan or other UGT1A1 substrates.
+
+CYP2D6, G6PD, HLA-A, HLA-B and MT-RNR1 are not called at all.
+
 ## Layout
 
 ```
@@ -242,6 +266,10 @@ make_reports.py          command line
 pgx/caller.py            diplotype and phenotype from genotypes
 pgx/recommendations.py   CPIC recommendations that change prescribing
 pgx/sources.py           Excel, PostgreSQL or VCF, same objects out
+pgx/gvcf.py              gVCF reference blocks to genotypes, with quality thresholds
+pgx/getrm.py             how the GeT-RM consensus table is read
+pgx/nomenclature.py      published allele names against current ones
+pgx/concordance.py       what counts as the same call
 pgx/report.py            report content, HTML and PDF
 pgx/annotations.py       ClinPGx annotations, and matching them to a genotype
 data/cpic.json           CPIC tables, exported 2026-10-24
