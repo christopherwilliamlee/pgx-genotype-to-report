@@ -97,7 +97,7 @@ def by_gene(found: list[ann.Finding], calls, reference: References) -> list[dict
             "refs": [number], "merged": False,
         }
         genes.setdefault(a.gene, []).append(item)
-    phenotype = {c.gene: c.phenotype for c in calls if c.status == "called"}
+    phenotype = {c.gene: c.phenotype_shown for c in calls if c.status == "called"}
     return [{"gene": gene, "phenotype": phenotype.get(gene, ""), "findings": items}
             for gene, items in genes.items()]
 
@@ -152,6 +152,9 @@ def build(participant: Participant, cpic: dict, texts: dict[str, dict], caller: 
         "unchanged": [c for c in others if not c.actionable and not c.indeterminate and not c.partial],
         "not_assessed": [c for c in calls if c.status != "called"],
         "phase_unknown": [c for c in calls if c.phase_alternatives],
+        "equal_readings": [c for c in calls if c.equal_readings],
+        # Called, but with altered alleles unread whose summed frequency is below the abstention threshold
+        "residual": [c for c in calls if c.status == "called" and c.residual_risk and not c.partial],
         "limitations": [(c.gene, text) for c in calls if c.status == "called" for text in c.limitations],
         "variants": variant_rows(calls, reported),
         "all_variants": variant_rows(calls),

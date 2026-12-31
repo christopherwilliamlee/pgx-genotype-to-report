@@ -16,6 +16,7 @@ writes two PDF reports: one in plain language for the participant and one for th
 | **Example output** | [`examples/DEMO-02_patient.pdf`](examples/DEMO-02_patient.pdf), [`examples/DEMO-02_clinician.pdf`](examples/DEMO-02_clinician.pdf) |
 | **The hard part** | [`pgx/caller.py`](pgx/caller.py): diplotypes from unphased genotypes, and [`pgx/annotations.py`](pgx/annotations.py): matching a genotype to its annotation |
 | **Tests** | [`tests/test_pgx.py`](tests/test_pgx.py) |
+| **Validation** | [`docs/validation.md`](docs/validation.md): 10 public 1000 Genomes samples against PharmCAT and the GeT-RM consensus |
 
 ## Run it
 
@@ -191,9 +192,15 @@ found together to the same chromosome[^cpic2025], so `*1/*3A` stays the called d
 phenotype the recommendation is looked up with; the reading in *trans* is rare — the compound
 `*3B/*3C` is estimated at about 1 in 515,861 in Europeans[^cpic2018] — so the report presents it as
 a remote possibility rather than an equal one, and says that genotyping the parents is what settles
-it. What it does not do is drop it. In
-activity-score genes the lowest score is reported, as CPIC advises when phase is unknown. DPYD
-follows its own CPIC rule and has its own branch.
+it. What it does not do is drop it. When
+several diplotypes explain the genotypes equally well, which is a different situation (nothing makes
+one of them rarer), the most severe is written first and the others follow after `OR`. Severity is the
+lowest activity score where a gene has a score, as CPIC advises when phase is unknown, and the lowest
+sum of allele function ranks (no function, decreased, normal, increased) where it has none, as in NAT2.
+It was once only the first of these; the other took whichever pair came first, and a heterozygous
+341T>C and 590G>A with a homozygous 803G>A came out as `*30/*4` (Intermediate) where `*16/*6` (Poor)
+fits as well. Underestimating severity is the wrong side to err on. DPYD follows its own CPIC rule
+and has its own branch.
 
 Both points above come from the CPIC guideline supplements, which are published separately from the
 guideline text and are **not** part of the `data/cpic.json` export bundled here; they are cited as
@@ -222,7 +229,8 @@ Five things that are easy to get wrong, and what the code does about them:
   A gene with nothing found but altered-function alleles left unseen is reported as **only partly
   read**, separately from the genes that were read in full, in both versions of the report: a result
   built on a handful of positions is evidence of very little, and reading it as "normal" is the
-  mistake the separation is there to prevent. A gene where not one position identifying an
+  mistake the separation is there to prevent. In the per-gene table the diplotype and phenotype of such a
+  gene read `not confirmed` and `partly read`, never `*1/*1` or `Normal Metabolizer`. A gene where not one position identifying an
   altered-function allele was read is reported as not assessed, with no diplotype at all.
 - **A gene that was not assessed still changes prescribing.** CPIC has rows for exactly this, such as
   thiopurines with TPMT but no NUDT15. The report uses them and names the missing gene.
@@ -233,6 +241,57 @@ The test suite covers these cases, all with synthetic genotypes. The one that ma
 that a gene with an actionable phenotype is never listed among the genes with no change found; the
 annotation tests assert that each of the three genotypes gets the text written for it.
 
+## What the caller does not read
+
+The caller compares single bases. A position where a CPIC allele is an insertion, a deletion or a
+repeat is skipped, so **alleles defined only there are never called**, whatever the input holds.
+
+| Gene | Never called | Note |
+| --- | --- | --- |
+| UGT1A1 | `*28`, `*36`, `*37` | `*28` is the actionable allele of the gene. It is a TA repeat (rs3064744) |
+| CYP2C9 | `*6`, `*25` | |
+| CYP3A5 | `*7` | |
+| DPYD | `c.295_298delTCAT (*7)`, `c.1898delC (*3)` | |
+| NUDT15 | `*6`, `*9`, `*13`, `*14`, `*18` | `*3` is called from its single-base position only |
+| RYR1 | `c.51_53del`, `c.7042_7044delGAG`, `c.13994_13995delTCinsCT`, `c.14510delA` | |
+| TPMT | `*42` | |
+
+`*80+*28` and `*80+*37` of UGT1A1 are only partly read: the caller sees rs887829, not the repeat, and
+lists them as alternatives of `*80`.
+
+**Whether a gene is written as normal depends on how common the alleles it cannot read are.** For each
+gene the caller adds up the CPIC frequencies of its unread altered-function alleles, population group by
+group (`data/cpic_frequencies.json`, from `scripts/fetch_cpic_frequencies.py`), and takes the group where
+the sum is highest, because it does not know the participant's ancestry. At **1% or more** (`ABSTAIN_FREQUENCY`
+in `pgx/caller.py`; about 2% of people in that group would carry one) the gene is not called: it goes into
+the "only partly read" group, and the diplotype and phenotype columns say `not confirmed` and `partly read`.
+Below 1% the gene is called as usual and the report adds a line that names each unread allele and its
+frequency, or says that CPIC publishes none.
+
+The threshold is a judgement, not a CPIC rule. Where it falls today, with the highest group in brackets:
+
+- UGT1A1: `*28` 41%, `*36` 8.4%, `*37` 5.7%, summing to 51% (African American/Afro-Caribbean). Not called.
+- CYP3A5: `*7`, 12% (African American/Afro-Caribbean). The reference result is actionable and keeps its diplotype.
+- NUDT15: `*6` 1.3% (East Asian), `*9` 0.18%, three with no frequency. 1.3% in all. Not called.
+- CYP2C9: `*6` 0.88% (Sub-Saharan African), `*25` 0.2%. 0.88% in all. Called, risk named.
+- DPYD: `c.295_298delTCAT` 0.018% (European), `c.1898delC` with no frequency. Called, risk named.
+- TPMT: `*42`, with no frequency in CPIC's table. Called, risk named.
+
+An allele with no frequency in CPIC's table adds nothing to the sum, and the report says so; that is not
+evidence that it is rare. CYP2C9 sits 0.12 points under the threshold. A gene with no frequencies at all
+in the table is not called, and neither is a gene read at so few positions that many alleles are unseen
+(TPMT at one position). An altered result keeps its diplotype (`*1/*6`, say), with the unread alleles
+listed beside it; those results can still hide a second allele on the other copy. In the drug
+recommendations a partly read gene counts as CPIC's "No Result", never as a normal phenotype. The rule
+covers the alleles with a known altered function, which is all of them except RYR1 `c.51_53del` and
+`c.13994_13995delTCinsCT` (function uncertain in CPIC) and `c.14510delA` (normal).
+
+CYP2D6, G6PD, HLA-A, HLA-B and MT-RNR1 are not called at all.
+
+## Validation against PharmCAT and the GeT-RM consensus
+
+On 10 public 1000 Genomes samples (86 gene-by-sample comparisons), this caller and the GeT-RM consensus **agree in 63, disagree in 13 and made no call in 10**; among the 76 cells it called, it agrees in 82.9% (PharmCAT against the same consensus: 75 of 86, 87.2%). A no call is a deliberate abstention, decided by the frequency of the alleles the caller cannot read, and is not counted as a disagreement. Of the 13 disagreements, 4 are this caller's limitation (UGT1A1 `*28` and NAT2 phase). The full comparison, with the three versions of the table, the attribution of every disagreement and the open questions, is in [`docs/validation.md`](docs/validation.md).
+
 ## Layout
 
 ```
@@ -241,15 +300,22 @@ LICENSE-DATA.md          licences of the CPIC and ClinPGx data
 make_reports.py          command line
 pgx/caller.py            diplotype and phenotype from genotypes
 pgx/recommendations.py   CPIC recommendations that change prescribing
-pgx/sources.py           Excel or PostgreSQL, same objects out
+pgx/sources.py           Excel, PostgreSQL or VCF, same objects out
+pgx/gvcf.py              gVCF reference blocks to genotypes, with quality thresholds
+pgx/getrm.py             how the GeT-RM consensus table is read
+pgx/nomenclature.py      published allele names against current ones
+pgx/concordance.py       what counts as the same call
 pgx/report.py            report content, HTML and PDF
 pgx/annotations.py       ClinPGx annotations, and matching them to a genotype
 data/cpic.json           CPIC tables, exported 2026-10-24
+data/cpic_frequencies.json  CPIC allele frequencies by population group, fetched 2026-12-31
 data/clinpgx_annotations.xlsx  ClinPGx annotations and their texts, one sheet per table
 data/demo_genotypes.xlsx  the six fictional participants and their genotypes
 data/patient_texts.csv   plain-language card texts, editable without touching the code
 scripts/make_demo_data.py       writes the fictional genotype workbook
+scripts/fetch_cpic_frequencies.py  writes data/cpic_frequencies.json from the CPIC API
 scripts/make_clinpgx_workbook.py  writes the annotation workbook from data/clinpgx_source.json
+docs/validation.md       validation against PharmCAT and the GeT-RM consensus
 db/                      schema and loader
 ```
 
