@@ -1,9 +1,10 @@
-"""Where participants and genotypes come from: an Excel workbook or a PostgreSQL database.
+"""Where participants and genotypes come from: an Excel workbook, a PostgreSQL database or a VCF.
 
-Both sources return the same Participant objects, so the rest of the code does not know which was used.
+All sources return the same Participant objects, so the rest of the code does not know which was used.
 """
 from __future__ import annotations
 
+import gzip
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -60,6 +61,43 @@ def from_excel(path: Path) -> list[Participant]:
     people = list(_rows(book["participants"], ["code", "name", "assay"]))
     return _build([(code, assay) for code, _, assay in people], {code: name for code, name, _ in people},
                   _rows(book["genotypes"], ["code", "rsid", "allele1", "allele2"]))
+
+
+def from_vcf(path: Path, assay: str = "genome") -> list[Participant]:
+    """One participant per sample column, named after it.
+
+    Positions are matched by the rsIDs in the ID column; a row without one is ignored. A ./. or half
+    missing genotype is left out, never read as reference. Indels are passed on as written and the
+    caller does not compare them.
+    """
+    path = Path(path)
+    opener = gzip.open if path.suffix in (".gz", ".bgz") else open
+    samples: list[str] = []
+    genotypes = []
+    with opener(path, "rt", encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("##"):
+                continue
+            columns = line.rstrip("\n").split("\t")
+            if line.startswith("#"):
+                samples = columns[9:]
+                continue
+            if not samples:
+                raise ValueError(f"{path.name}: no #CHROM line with sample columns before the first record")
+            rsids = [i for i in columns[2].split(";") if i.startswith("rs")]
+            if not rsids:
+                continue
+            alleles = [columns[3], *columns[4].split(",")]
+            gt_at = columns[8].split(":").index("GT")
+            for sample, value in zip(samples, columns[9:], strict=True):
+                called = value.split(":")[gt_at].replace("|", "/").split("/")
+                if len(called) != 2 or "." in called:
+                    continue
+                first, second = (alleles[int(i)] for i in called)
+                genotypes += [(sample, rsid, first, second) for rsid in rsids]
+    if not samples:
+        raise ValueError(f"{path.name}: not a VCF with sample columns")
+    return _build([(sample, assay) for sample in samples], {}, genotypes)
 
 
 def from_database(url: str) -> list[Participant]:

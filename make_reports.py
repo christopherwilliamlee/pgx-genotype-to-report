@@ -18,6 +18,7 @@ EXAMPLES = """examples:
   python make_reports.py DEMO-02 --version patient    only the plain-language report
   python make_reports.py --output reports             write somewhere else
   python make_reports.py --html-only                  skip the PDF, which needs Chromium
+  python make_reports.py --vcf sample.vcf.gz          genotypes from a VCF with rsIDs in the ID column
   python make_reports.py --database postgresql://user@localhost/pgx_demo
                                                       the same reports, read from PostgreSQL
 
@@ -34,6 +35,8 @@ def main() -> None:
     source.add_argument("--excel", type=Path, default=report.ROOT / "data" / "demo_genotypes.xlsx",
                         metavar="FILE", help="workbook with the participants and their genotypes "
                                              "(default: data/demo_genotypes.xlsx)")
+    source.add_argument("--vcf", type=Path, metavar="FILE",
+                        help="single- or multi-sample VCF of a genome, with rsIDs in the ID column")
     source.add_argument("--database", nargs="?", const=os.environ.get("DATABASE_URL", ""), metavar="URL",
                         help="read participants and annotations from PostgreSQL instead of the "
                              "workbooks; without a value, uses the DATABASE_URL environment variable")
@@ -54,7 +57,7 @@ def main() -> None:
         participants = sources.from_database(args.database)
         annotations = ann.from_database(args.database)
     else:
-        participants = sources.from_excel(args.excel)
+        participants = sources.from_vcf(args.vcf) if args.vcf else sources.from_excel(args.excel)
         annotations = ann.from_excel(args.annotations)
     if args.codes:
         unknown = set(args.codes) - {p.code for p in participants}

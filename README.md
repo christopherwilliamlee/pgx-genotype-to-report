@@ -241,7 +241,7 @@ LICENSE-DATA.md          licences of the CPIC and ClinPGx data
 make_reports.py          command line
 pgx/caller.py            diplotype and phenotype from genotypes
 pgx/recommendations.py   CPIC recommendations that change prescribing
-pgx/sources.py           Excel or PostgreSQL, same objects out
+pgx/sources.py           Excel, PostgreSQL or VCF, same objects out
 pgx/report.py            report content, HTML and PDF
 pgx/annotations.py       ClinPGx annotations, and matching them to a genotype
 data/cpic.json           CPIC tables, exported 2026-10-24
