@@ -307,3 +307,41 @@ def test_the_report_tables_say_partly_read_where_they_used_to_say_normal():
 def test_an_altered_result_keeps_its_diplotype_even_if_other_alleles_were_not_read():
     call = CALLER.call("TPMT", {**reference_genotypes("TPMT"), "rs1142345": ("T", "C")}, "genome")
     assert call.actionable and not call.partial and call.diplotype_shown == "*1/*3C"
+
+
+# ---------------------------------------------------------------- equally likely readings: the most severe first
+
+def nat2_genotypes():
+    """Synthetic: 341T>C and 590G>A heterozygous, 803G>A homozygous, everything else reference.
+
+    Unphased, this is `*16/*6` (Poor) or `*30/*4` (Intermediate), at the same cost.
+    """
+    return {**reference_genotypes("NAT2"), "rs1801280": ("T", "C"), "rs1799930": ("G", "A"), "rs1208": ("A", "A")}
+
+
+def test_equally_likely_readings_report_the_most_severe_phenotype_first():
+    call = CALLER.call("NAT2", nat2_genotypes(), "genome")
+    assert (call.diplotype, call.phenotype) == ("*16/*6", "Poor Metabolizer")
+    assert call.equal_readings == [("*30/*4", "Intermediate Metabolizer")]
+    assert call.diplotype_shown == "*16/*6 OR *30/*4"
+    assert any("most severe phenotype is written first" in n for n in call.notes)
+
+
+def test_the_reported_reading_does_not_depend_on_the_order_the_alleles_arrive_in():
+    cpic = load_cpic(report.ROOT / "data" / "cpic.json")
+    cpic["definitions"] = list(reversed(cpic["definitions"]))
+    call = Caller(cpic).call("NAT2", nat2_genotypes(), "genome")
+    assert (call.diplotype, call.phenotype) == ("*16/*6", "Poor Metabolizer")
+
+
+def test_readings_with_the_same_phenotype_are_not_written_as_alternatives():
+    call = CALLER.call("NAT2", {**reference_genotypes("NAT2"), "rs1801280": ("T", "C")}, "genome")
+    assert not call.equal_readings and " OR " not in call.diplotype_shown
+
+
+def test_both_reports_say_the_readings_are_equally_likely():
+    r = content(nat2_genotypes(), "genome")
+    assert [c.gene for c in r["equal_readings"]] == ["NAT2"]
+    for version in report.VERSIONS:
+        html = report.to_html(r, version)
+        assert "equally likely readings" in html and "*16/*6 OR *30/*4" in html

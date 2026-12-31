@@ -56,6 +56,9 @@ UNCHANGED_FUNCTION = ("normal", "uncertain", "unknown", "iv/normal")
 # (README, "What the caller does not read"), and any gene whose key positions are missing in a sample.
 NOT_CONFIRMED = "not confirmed"
 PARTLY_READ = "partly read"
+# Function of an allele as a number, so that two alleles can be ranked the way activity scores are:
+# the lower the sum, the more severe the phenotype. Anything else (uncertain, unknown) has no rank.
+FUNCTION_RANK = {"no function": 0, "decreased function": 1, "normal function": 2, "increased function": 3}
 
 
 def load_cpic(path: Path) -> dict:
@@ -112,6 +115,8 @@ class GeneCall:
         return [o for o in self.observations if o.defining]
     alternatives: list[str] = field(default_factory=list)
     phase_alternatives: list[tuple[str, str]] = field(default_factory=list)  # (diplotype, phenotype)
+    # Diplotypes that explain the genotypes as well as the reported one and have another phenotype
+    equal_readings: list[tuple[str, str]] = field(default_factory=list)  # (diplotype, phenotype)
     notes: list[str] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)  # what the participant needs to know was not read
     unread_alleles: list[str] = field(default_factory=list)  # altered-function alleles with no position read
@@ -135,9 +140,8 @@ class GeneCall:
         """
         if self.partial:
             return NOT_CONFIRMED
-        if not self.phase_alternatives:
-            return self.diplotype
-        return " OR ".join([self.diplotype] + [dip for dip, _ in self.phase_alternatives])
+        others = [dip for dip, _ in self.equal_readings + self.phase_alternatives]
+        return " OR ".join([self.diplotype, *others]) if others else self.diplotype
 
     @property
     def phenotype_shown(self) -> str:
@@ -319,10 +323,17 @@ class Caller:
         best = min(map(cost, pairs))
         explained = [(a, b, *self._interpret(call.gene, a, b)) for a, b in pairs]
         results = [r for r in explained if cost((r[0], r[1])) == best]
+        # Several diplotypes can explain the same genotypes at the same cost, and without phase
+        # nothing says which one the person has. The report writes the most severe one first, by
+        # one rule for every gene: the lowest activity score where there is a score, the lowest
+        # summed function rank where there is not (NAT2, for example). The two used to differ, and
+        # the one without a score took whichever pair came first, which for NAT2 was Intermediate
+        # where the other equally likely reading is Poor. Underestimating severity is the wrong
+        # side to err on, so the other readings are written after it instead of left out.
         if call.method == "ACTIVITY_SCORE":
             results.sort(key=lambda r: float(r[2]) if r[2] != "n/a" else 99)
         else:
-            results.sort(key=lambda r: r[3] == "Indeterminate")
+            results.sort(key=lambda r: (r[3] == "Indeterminate", self._severity(call.gene, r[0], r[1])))
         a, b, score, phenotype, priority = results[0]
 
         for allele in {a.name: a, b.name: b}.values():
@@ -336,8 +347,16 @@ class Caller:
             call.alternatives = [_diplotype(r[0].name, r[1].name, model.reference.name) for r in results[1:]]
             known = {r[3] for r in results if r[3] != "Indeterminate" and r[2] != "n/a"} or {r[3] for r in results}
             if len(known) > 1:
-                call.notes.append("phase unknown: possible diplotypes have different phenotypes; "
-                                  + ("lowest score used" if call.method == "ACTIVITY_SCORE" else "needs review"))
+                for r in results[1:]:
+                    entry = (_diplotype(r[0].name, r[1].name, model.reference.name), r[3])
+                    if r[3] not in (phenotype, "Indeterminate") and entry not in call.equal_readings:
+                        call.equal_readings.append(entry)
+                call.notes.append(
+                    "phase unknown: reported as " + call.diplotype_shown + ", which explains the genotypes as "
+                    "well as " + ", ".join(f"{dip} ({pheno})" for dip, pheno in call.equal_readings)
+                    + "; the reading with the most severe phenotype is written first ("
+                    + ("lowest activity score" if call.method == "ACTIVITY_SCORE" else "most reduced function")
+                    + ")")
 
         # Preferring the pair with the fewest non-reference alleles answers "which diplotype is most
         # likely", not "which diplotypes are possible". Two heterozygous variants read without phase
@@ -400,6 +419,12 @@ class Caller:
         return True
 
     # ---------------------------------------------------------------- lookups
+
+    def _severity(self, gene: str, a: Allele, b: Allele) -> int:
+        """Summed function rank of a diplotype: lower is more severe, 99 when a function has no rank."""
+        ranks = [FUNCTION_RANK.get((self.function.get((gene, allele.name), ("", None))[0] or "").lower())
+                 for allele in (a, b)]
+        return 99 if None in ranks else sum(ranks)
 
     def _interpret(self, gene: str, a: Allele, b: Allele) -> tuple[str, str, str]:
         """(activity score, phenotype, priority) of a diplotype."""

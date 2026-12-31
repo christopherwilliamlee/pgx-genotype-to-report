@@ -191,9 +191,15 @@ found together to the same chromosome[^cpic2025], so `*1/*3A` stays the called d
 phenotype the recommendation is looked up with; the reading in *trans* is rare — the compound
 `*3B/*3C` is estimated at about 1 in 515,861 in Europeans[^cpic2018] — so the report presents it as
 a remote possibility rather than an equal one, and says that genotyping the parents is what settles
-it. What it does not do is drop it. In
-activity-score genes the lowest score is reported, as CPIC advises when phase is unknown. DPYD
-follows its own CPIC rule and has its own branch.
+it. What it does not do is drop it. When
+several diplotypes explain the genotypes equally well, which is a different situation (nothing makes
+one of them rarer), the most severe is written first and the others follow after `OR`. Severity is the
+lowest activity score where a gene has a score, as CPIC advises when phase is unknown, and the lowest
+sum of allele function ranks (no function, decreased, normal, increased) where it has none, as in NAT2.
+It was once only the first of these; the other took whichever pair came first, and a heterozygous
+341T>C and 590G>A with a homozygous 803G>A came out as `*30/*4` (Intermediate) where `*16/*6` (Poor)
+fits as well. Underestimating severity is the wrong side to err on. DPYD follows its own CPIC rule
+and has its own branch.
 
 Both points above come from the CPIC guideline supplements, which are published separately from the
 guideline text and are **not** part of the `data/cpic.json` export bundled here; they are cited as

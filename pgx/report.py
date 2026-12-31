@@ -152,6 +152,7 @@ def build(participant: Participant, cpic: dict, texts: dict[str, dict], caller: 
         "unchanged": [c for c in others if not c.actionable and not c.indeterminate and not c.partial],
         "not_assessed": [c for c in calls if c.status != "called"],
         "phase_unknown": [c for c in calls if c.phase_alternatives],
+        "equal_readings": [c for c in calls if c.equal_readings],
         "limitations": [(c.gene, text) for c in calls if c.status == "called" for text in c.limitations],
         "variants": variant_rows(calls, reported),
         "all_variants": variant_rows(calls),
