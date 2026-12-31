@@ -125,3 +125,10 @@ def test_a_partly_read_gene_is_a_no_call_not_a_star_one_star_one():
     assert not call.options
     assert compare_with_getrm("UGT1A1", call, from_getrm("UGT1A1", "*60/*60")) == "no call"
     assert compare("UGT1A1" and call, from_pharmcat("UGT1A1", ["*1/*1"])) == "no call"
+
+
+def test_the_headline_has_three_columns_and_a_no_call_is_not_a_disagreement():
+    from pgx.concordance import column
+    assert [column(v) for v in ("equal", "equal (primary)", "equivalent")] == ["agree"] * 3
+    assert [column(v) for v in ("different", "partial")] == ["disagree"] * 2
+    assert column("no call") == "no call"

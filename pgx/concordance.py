@@ -16,8 +16,14 @@ Verdicts, in this order:
                        consensus of *3B/*3C against `*1/*3A OR *3B/*3C` lands here
     "different"        no diplotype in common
 
-Only "equal", "equal (primary)" and "equivalent" agree. The headline number counts, over the cells
-that pgx.getrm does not leave out, the cells that agree; a "no call" stays in the denominator.
+Only "equal", "equal (primary)" and "equivalent" agree.
+
+Amended after the first results, at the author's request: a "no call" is not a disagreement. The
+headline reports three counts over the cells that pgx.getrm does not leave out: agree, disagree
+("partial" and "different") and no call. Abstaining is a choice the caller makes on purpose, by
+allele frequency (pgx.caller.ABSTAIN_FREQUENCY), and counting it as an error would punish the very
+cautious behaviour that was asked for. It is not free either: the share of cells that were called is
+reported next to the agreement among them, so that a caller cannot look good by calling little.
 
 `Reference` and `*1`: `Reference` means the gene's CPIC reference allele. In the genes whose CPIC
 reference is not a star allele (CACNA1S, CFTR, DPYD, RYR1), `*1` means it too, so *1/*1 equals
@@ -172,3 +178,10 @@ def compare_with_getrm(gene: str, a: Calls, consensus: Calls) -> str:
 
 def agrees(verdict: str) -> bool:
     return verdict in ("equal", "equal (primary)", "equivalent")
+
+
+def column(verdict: str) -> str:
+    """Which of the three headline columns a verdict goes to."""
+    if verdict == "no call":
+        return "no call"
+    return "agree" if agrees(verdict) else "disagree"
