@@ -33,6 +33,10 @@ CIRCULAR_STUDIES = {
 # assay, the samples where "WGS", defined there as data from the 1000 Genomes Project, was used:
 # https://www.cdc.gov/lab-quality/media/files/2024/08/TMPT-NUDT15-Supplemental-Table-1-website.xlsx
 # No NUDT15 sample lists it. The other TPMT cells rest on the laboratories' own assays.
+# The 2022 article itself was not read (access blocked); this comes from CDC's two supplemental tables.
+# Deduced, not read: that the phase of NA12753 came from a trio in 1000 Genomes data. The consensus
+# table says phase was confirmed "by 10x Linked-Read Genomics or by trio analysis", and no 10x run is
+# listed for this sample.
 CIRCULAR_SAMPLES = {
     "TPMT": dict.fromkeys(("NA12753", "NA19026", "HG03521"), "1000 Genomes WGS was used (PMID 35931342)"),
 }
