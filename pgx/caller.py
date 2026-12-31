@@ -51,6 +51,11 @@ CRITICAL_POSITIONS = {
 
 # Allele functions that do not indicate a known change
 UNCHANGED_FUNCTION = ("normal", "uncertain", "unknown", "iv/normal")
+# What a report writes in place of a diplotype and a phenotype when altered-function alleles of the
+# gene could not be seen. That is every gene with an allele defined only by an indel or a repeat
+# (README, "What the caller does not read"), and any gene whose key positions are missing in a sample.
+NOT_CONFIRMED = "not confirmed"
+PARTLY_READ = "partly read"
 
 
 def load_cpic(path: Path) -> dict:
@@ -122,10 +127,22 @@ class GeneCall:
         CPIC assigns variants found together to one chromosome, so the first reading is the one
         used for the recommendation. The alternative is far rarer, not impossible, and it is written
         alongside rather than as a separate result.
+
+        A partly read gene has no diplotype to write. `diplotype` still holds what the positions
+        that were read are compatible with (`*1/*1`), because the grouping logic needs it, but a
+        report that printed it next to the gene would say the opposite of what the gene's own
+        category says: that a normal result cannot be confirmed.
         """
+        if self.partial:
+            return NOT_CONFIRMED
         if not self.phase_alternatives:
             return self.diplotype
         return " OR ".join([self.diplotype] + [dip for dip, _ in self.phase_alternatives])
+
+    @property
+    def phenotype_shown(self) -> str:
+        """The phenotype as the report writes it; never "Normal Metabolizer" for a partly read gene."""
+        return PARTLY_READ if self.partial else self.phenotype
 
     @property
     def partial(self) -> bool:

@@ -222,7 +222,8 @@ Five things that are easy to get wrong, and what the code does about them:
   A gene with nothing found but altered-function alleles left unseen is reported as **only partly
   read**, separately from the genes that were read in full, in both versions of the report: a result
   built on a handful of positions is evidence of very little, and reading it as "normal" is the
-  mistake the separation is there to prevent. A gene where not one position identifying an
+  mistake the separation is there to prevent. In the per-gene table the diplotype and phenotype of such a
+  gene read `not confirmed` and `partly read`, never `*1/*1` or `Normal Metabolizer`. A gene where not one position identifying an
   altered-function allele was read is reported as not assessed, with no diplotype at all.
 - **A gene that was not assessed still changes prescribing.** CPIC has rows for exactly this, such as
   thiopurines with TPMT but no NUDT15. The report uses them and names the missing gene.
@@ -251,9 +252,16 @@ repeat is skipped, so **alleles defined only there are never called**, whatever 
 `*80+*28` and `*80+*37` of UGT1A1 are only partly read: the caller sees rs887829, not the repeat, and
 lists them as alternatives of `*80`.
 
-**A `*28` carrier whose rs887829 reads C/C is reported as `*1/*1`, Normal Metabolizer.** The gene is
-listed as only partly read, with `*28` among the alleles not seen, but the diplotype does not show
-it. Do not use this report to clear anyone for irinotecan or other UGT1A1 substrates.
+**A gene with one of these alleles is never written as normal.** When nothing altered is found at the
+positions that were read, the report does not print `*1/*1` or `Normal Metabolizer` for it. The gene goes
+into the "only partly read" group, and both the diplotype and the phenotype columns say `not confirmed`
+and `partly read`, with the alleles that could not be seen listed next to them. A carrier of `*28`
+whose rs887829 reads C/C therefore comes out as UGT1A1 partly read, not as `*1/*1`. The rule applies
+to every gene in the table above, and to any gene whose key positions are missing in a sample. It
+covers the alleles with a known altered function: that is all of them except RYR1 `c.51_53del` and
+`c.13994_13995delTCinsCT`, whose function CPIC records as uncertain, and `c.14510delA`, recorded as
+normal. An altered result keeps its diplotype (`*1/*6`, say), with the unread alleles listed beside it;
+those results can still hide a second allele on the other copy.
 
 CYP2D6, G6PD, HLA-A, HLA-B and MT-RNR1 are not called at all.
 

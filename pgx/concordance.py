@@ -8,7 +8,7 @@ unknown: both are possible and the first is preferred, because it drives the rec
 PharmCAT commits only when it returns a single diplotype.
 
 Verdicts, in this order:
-    "no call"          one side has no diplotype
+    "no call"          one side has no diplotype (a partly read gene counts: it writes none)
     "equal"            both sides give the same set
     "equal (primary)"  one side gives only the preferred diplotype of the other
     "equivalent"       one of the two above, after translating published GeT-RM names (pgx.nomenclature)
@@ -85,7 +85,11 @@ def diplotype(gene: str, text: str) -> Diplotype | None:
 
 
 def from_caller(gene: str, status: str, shown: str) -> Calls:
-    """`shown` is GeneCall.diplotype_shown, what the report writes."""
+    """`shown` is GeneCall.diplotype_shown, what the report writes.
+
+    A partly read gene writes "not confirmed", which is no diplotype, so it is a no call: the
+    positions that were read are compatible with `*1/*1`, and that is not the same as `*1/*1`.
+    """
     if status != "called":
         return NO_CALL
     pairs = [p for p in (diplotype(gene, t) for t in shown.split(" OR ")) if p]

@@ -261,3 +261,49 @@ def test_database_and_workbook_give_the_same_participants():
 def test_database_and_workbook_give_the_same_annotations():
     by_id = lambda items: {a.id: a for a in items}  # noqa: E731
     assert by_id(ann.from_database(os.environ["TEST_DATABASE_URL"])) == by_id(ANNOTATIONS)
+
+
+# ---------------------------------------------------------------- partly read genes are never written as normal
+
+# Genes with an altered-function allele defined only by an indel or a repeat and a normal reference
+# result. CYP3A5 is left out on purpose: its reference *1/*1 is an altered, actionable phenotype
+# (tacrolimus), and an actionable result keeps its diplotype.
+BLIND_GENES = ["CYP2C9", "DPYD", "NUDT15", "TPMT", "UGT1A1"]
+
+
+def reference_genotypes(gene):
+    """Every position the caller can compare, at the CPIC reference base."""
+    from pgx.caller import IUPAC
+    ref = CALLER.models[gene].reference.bases
+    return {rs: (base, base) for rs, base in ref.items() if base in IUPAC and len(IUPAC[base]) == 1}
+
+
+@pytest.mark.parametrize("gene", BLIND_GENES)
+def test_a_gene_with_an_allele_the_caller_cannot_read_is_never_written_as_normal(gene):
+    call = CALLER.call(gene, reference_genotypes(gene), "genome")
+    assert call.partial and call.unread_alleles
+    assert call.diplotype_shown == "not confirmed"
+    assert call.phenotype_shown == "partly read"
+    assert "Normal" not in call.phenotype_shown and "*1/*1" not in call.diplotype_shown
+
+
+def test_ugt1a1_with_the_repeat_unread_is_not_normal_even_though_every_snv_is_reference():
+    call = CALLER.call("UGT1A1", reference_genotypes("UGT1A1"), "genome")
+    assert call.diplotype == "*1/*1"  # what the positions read allow: kept for the grouping logic
+    assert {"*28", "*36", "*37"} <= set(call.unread_alleles)
+
+
+def test_the_report_tables_say_partly_read_where_they_used_to_say_normal():
+    r = content({rs: g for gene in ("UGT1A1", "TPMT") for rs, g in reference_genotypes(gene).items()}, "genome")
+    assert {"UGT1A1", "TPMT"} <= {c.gene for c in r["partial"]}
+    html = report.to_html(r, "clinician")
+    for gene in ("UGT1A1", "TPMT"):
+        row = next((line for line in html.splitlines()
+                    if f"<td><em>{gene}</em></td><td>not confirmed</td><td>partly read</td>" in line), None)
+        assert row, gene
+        assert "Normal Metabolizer" not in row and "*1/*1" not in row
+
+
+def test_an_altered_result_keeps_its_diplotype_even_if_other_alleles_were_not_read():
+    call = CALLER.call("TPMT", {**reference_genotypes("TPMT"), "rs1142345": ("T", "C")}, "genome")
+    assert call.actionable and not call.partial and call.diplotype_shown == "*1/*3C"

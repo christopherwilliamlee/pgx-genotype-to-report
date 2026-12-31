@@ -117,3 +117,11 @@ def test_cells_left_out_of_the_headline_are_still_read():
     assert either.preferred is None and len(either.options) == 2
     assert from_getrm("UGT1A1", "(*28 + *60)/(*28 + *60)").options == {("*28", "*28")}
     assert not from_getrm("CYP2C19", "no consensus").options
+
+
+def test_a_partly_read_gene_is_a_no_call_not_a_star_one_star_one():
+    from pgx.caller import NOT_CONFIRMED
+    call = mine("UGT1A1", NOT_CONFIRMED)
+    assert not call.options
+    assert compare_with_getrm("UGT1A1", call, from_getrm("UGT1A1", "*60/*60")) == "no call"
+    assert compare("UGT1A1" and call, from_pharmcat("UGT1A1", ["*1/*1"])) == "no call"

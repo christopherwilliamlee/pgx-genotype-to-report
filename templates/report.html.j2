@@ -182,7 +182,7 @@ tr { break-inside: avoid; }
   <thead><tr><th>Gene</th><th>Diplotype</th><th>Phenotype</th><th>Positions read</th><th>Notes</th></tr></thead>
   <tbody>
 {% for c in calls %}
-  <tr><td><em>{{ c.gene }}</em></td><td>{{ c.diplotype_shown or "–" }}</td><td>{{ c.phenotype or "not assessed" }}{% if c.activity_score %} (score {{ c.activity_score }}){% endif %}</td><td>{{ c.positions_read }}/{{ c.positions_total }}</td><td>{{ (c.variants[:6]|map("string")|list + c.notes)|join("; ") }}{% if c.unread_alleles %}{{ "; " if c.variants or c.notes }}altered-function alleles not read: {{ c.unread_alleles[:5]|join(", ") }}{% if c.unread_alleles|length > 5 %} and {{ c.unread_alleles|length - 5 }} more{% endif %}{% endif %}</td></tr>
+  <tr><td><em>{{ c.gene }}</em></td><td>{{ c.diplotype_shown or "–" }}</td><td>{{ c.phenotype_shown or "not assessed" }}{% if c.activity_score and not c.partial %} (score {{ c.activity_score }}){% endif %}</td><td>{{ c.positions_read }}/{{ c.positions_total }}</td><td>{{ (c.variants[:6]|map("string")|list + c.notes)|join("; ") }}{% if c.unread_alleles %}{{ "; " if c.variants or c.notes }}altered-function alleles not read: {{ c.unread_alleles[:5]|join(", ") }}{% if c.unread_alleles|length > 5 %} and {{ c.unread_alleles|length - 5 }} more{% endif %}{% endif %}</td></tr>
 {% endfor %}
   </tbody>
 </table>

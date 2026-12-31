@@ -97,7 +97,7 @@ def by_gene(found: list[ann.Finding], calls, reference: References) -> list[dict
             "refs": [number], "merged": False,
         }
         genes.setdefault(a.gene, []).append(item)
-    phenotype = {c.gene: c.phenotype for c in calls if c.status == "called"}
+    phenotype = {c.gene: c.phenotype_shown for c in calls if c.status == "called"}
     return [{"gene": gene, "phenotype": phenotype.get(gene, ""), "findings": items}
             for gene, items in genes.items()]
 
